@@ -81,7 +81,7 @@ const DEFAULT_PARAMS: StudioParams = {
   density: 950,
   detailIntensity: 62,
   edgeSensitivity: 68,
-  aspectRatio: '4:5',
+  aspectRatio: 'original',
   palette: 'natural',
   paletteOpacity: 72,
   showMesh: false,
@@ -661,7 +661,7 @@ export default function App() {
       bgMaskMapRef.current = blankBg;
       setBrushMap(blankMap);
       setBgMaskMap(blankBg);
-      setParams((prev) => ({ ...prev, unifySampleRgb: null }));
+      setParams((prev) => ({ ...prev, aspectRatio: 'original', unifySampleRgb: null }));
       setUndoStack([]);
       setBrushVersion((v) => v + 1);
       setHighlightPbnIndex(null);
