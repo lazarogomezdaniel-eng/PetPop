@@ -3,6 +3,7 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
+  CircleDot,
   Columns2,
   Download,
   Eraser,
@@ -19,6 +20,11 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import {
+  DotMosaicCanvas,
+  downloadDotMosaicPng,
+  downloadDotMosaicStoryPng,
+} from './components/DotMosaicCanvas';
 import { FrameWallPreview } from './components/FrameWallPreview';
 import { PbnPaletteBar } from './components/PbnPaletteBar';
 import { StudioCanvas } from './components/StudioCanvas';
@@ -54,11 +60,13 @@ import {
 } from './engine/types';
 import { detectInitialLocale, MESSAGES } from './i18n/messages';
 import { initPetPopNativeBridge, pickPhotoNativeOrNull } from './lib/capacitorBridge';
+import type { SilhouetteDotMosaicOptions, SilhouetteMode } from './utils/silhouetteDotMosaic';
 
 const BRUSH_GRID_SIZE = 128;
 const MAX_WORK_SIDE = 960;
 
-type DockTab = 'brushes' | 'geometry' | 'color' | 'frames' | 'export';
+type PetPopMode = StudioMode | 'dots';
+type DockTab = 'dots' | 'brushes' | 'geometry' | 'color' | 'frames' | 'export';
 
 const DEFAULT_PARAMS: StudioParams = {
   density: 950,
@@ -66,6 +74,7 @@ const DEFAULT_PARAMS: StudioParams = {
   edgeSensitivity: 68,
   aspectRatio: '4:5',
   palette: 'natural',
+  paletteOpacity: 72,
   showMesh: false,
   pbnColors: 16,
   seed: 42,
@@ -74,6 +83,139 @@ const DEFAULT_PARAMS: StudioParams = {
   bgTolerance: 42,
   unifyBgTone: 'exterior',
   unifySampleRgb: null,
+};
+
+const DEFAULT_DOT_OPTIONS: Required<Omit<SilhouetteDotMosaicOptions, 'externalMask'>> & {
+  externalMask: HTMLImageElement | null;
+} = {
+  cols: 42,
+  minRadius: 0.45,
+  maxRadius: 0.49,
+  saturation: 1.25,
+  contrast: 1.12,
+  shading: 0.18,
+  silhouetteThreshold: 0.19,
+  backgroundDim: 0.22,
+  edgeSharpness: 0.45,
+  silhouetteMode: 'preserve',
+  bgColor: '#000000',
+  externalMask: null,
+};
+
+const DOT_BG_PRESETS = [
+  { color: '#000000', label: 'Negro' },
+  { color: '#0b0d13', label: 'Noche' },
+  { color: '#1b2030', label: 'Grafito' },
+  { color: '#ffffff', label: 'Blanco' },
+];
+
+const DOT_LABELS: Record<
+  Locale,
+  {
+    engineLabel: string;
+    tabLabel: string;
+    sectionTitle: string;
+    modeLabel: string;
+    modes: Record<SilhouetteMode, { name: string; desc: string }>;
+    cols: string;
+    minRadius: string;
+    maxRadius: string;
+    saturation: string;
+    contrast: string;
+    shading: string;
+    threshold: string;
+    bgDim: string;
+    sharpness: string;
+    bgColor: string;
+    maskLabel: string;
+    maskUpload: string;
+    maskClear: string;
+    exportHd: string;
+    exportUltra: string;
+    reset: string;
+  }
+> = {
+  es: {
+    engineLabel: 'Puntos',
+    tabLabel: 'Puntos',
+    sectionTitle: 'Mosaico de Puntos · Silueta',
+    modeLabel: 'Modo de silueta',
+    modes: {
+      preserve: { name: 'Preserve', desc: 'Imagen completa nítida' },
+      emphasis: { name: 'Emphasis', desc: 'Resalta la silueta' },
+      cutout: { name: 'Cutout', desc: 'Solo silueta' },
+    },
+    cols: 'Columnas de puntos',
+    minRadius: 'Radio sombras',
+    maxRadius: 'Radio luces',
+    saturation: 'Saturación',
+    contrast: 'Contraste',
+    shading: 'Sombreado LED / cuenta',
+    threshold: 'Umbral de silueta',
+    bgDim: 'Atenuación fondo',
+    sharpness: 'Nitidez de contornos',
+    bgColor: 'Fondo entre puntos',
+    maskLabel: 'Máscara externa opcional',
+    maskUpload: 'Cargar máscara',
+    maskClear: 'Quitar',
+    exportHd: 'Descargar PNG HD (Mosaico)',
+    exportUltra: 'Descargar PNG Ultra 3x (Impresión)',
+    reset: 'Restablecer',
+  },
+  en: {
+    engineLabel: 'Dots',
+    tabLabel: 'Dots',
+    sectionTitle: 'Silhouette Dot Mosaic',
+    modeLabel: 'Silhouette mode',
+    modes: {
+      preserve: { name: 'Preserve', desc: 'Crisp full image' },
+      emphasis: { name: 'Emphasis', desc: 'Highlight subject' },
+      cutout: { name: 'Cutout', desc: 'Subject cutout only' },
+    },
+    cols: 'Dot columns',
+    minRadius: 'Shadow radius',
+    maxRadius: 'Highlight radius',
+    saturation: 'Saturation',
+    contrast: 'Contrast',
+    shading: 'LED / bead shading',
+    threshold: 'Silhouette threshold',
+    bgDim: 'Background dim',
+    sharpness: 'Edge sharpness',
+    bgColor: 'Background color',
+    maskLabel: 'Optional external mask',
+    maskUpload: 'Load mask',
+    maskClear: 'Remove',
+    exportHd: 'Download HD PNG (Mosaic)',
+    exportUltra: 'Download Ultra 3x PNG (Print)',
+    reset: 'Reset',
+  },
+  fr: {
+    engineLabel: 'Points',
+    tabLabel: 'Points',
+    sectionTitle: 'Mosaïque de Points · Silhouette',
+    modeLabel: 'Mode silhouette',
+    modes: {
+      preserve: { name: 'Preserve', desc: 'Image complète nette' },
+      emphasis: { name: 'Emphasis', desc: 'Mettre en valeur' },
+      cutout: { name: 'Cutout', desc: 'Silhouette seule' },
+    },
+    cols: 'Colonnes de points',
+    minRadius: 'Rayon ombres',
+    maxRadius: 'Rayon lumières',
+    saturation: 'Saturation',
+    contrast: 'Contraste',
+    shading: 'Ombrage LED / perle',
+    threshold: 'Seuil silhouette',
+    bgDim: 'Atténuation fond',
+    sharpness: 'Netteté des contours',
+    bgColor: 'Couleur de fond',
+    maskLabel: 'Masque externe optionnel',
+    maskUpload: 'Charger masque',
+    maskClear: 'Retirer',
+    exportHd: 'Télécharger PNG HD (Mosaïque)',
+    exportUltra: 'Télécharger PNG Ultra 3x',
+    reset: 'Réinitialiser',
+  },
 };
 
 const ASPECT_OPTIONS: AspectRatioOption[] = ['original', '1:1', '4:5', '3:4', 'a4'];
@@ -89,8 +231,8 @@ const PALETTE_SWATCHES: Record<PaletteId, string[]> = {
   natural: ['#8B5E3C', '#C49A6C', '#E6D2B5', '#3B2F2F'],
   editorial: ['#C2410C', '#EA580C', '#FDE68A', '#292524'],
   pastel: ['#F9A8D4', '#A5B4FC', '#FDE047', '#99F6E4'],
-  popart: ['#EC4899', '#06B6D4', '#FACC15', '#3B0764'],
-  wpap: ['#EF4444', '#F97316', '#22C55E', '#3B82F6'],
+  popart: ['#1842D6', '#E5258C', '#FF7B00', '#FFD200'],
+  wpap: ['#231B82', '#00B4D8', '#F72585', '#FFD60A'],
   graphite: ['#18181B', '#52525B', '#A1A1AA', '#F4F4F5'],
 };
 const BG_TONES: UnifyBgTone[] = ['exterior', 'white', 'paper', 'dark'];
@@ -184,6 +326,7 @@ export default function App() {
   const [locale, setLocale] = useState<Locale>(() => detectInitialLocale());
   const t = MESSAGES[locale];
   const s = t.studio;
+  const dotText = DOT_LABELS[locale];
 
   // LolyLine-style Welcome Landing & Collapsible Dock state
   const [showLanding, setShowLanding] = useState<boolean>(false);
@@ -191,9 +334,12 @@ export default function App() {
   const [dockTab, setDockTab] = useState<DockTab>('brushes');
   const [exportBusyKey, setExportBusyKey] = useState<string | null>(null);
 
-  // Core studio state
-  const [mode, setMode] = useState<StudioMode>('color');
+  // Core studio state (LolyLine-style multi-engine selector: Low Poly | Dots | PBN | Multi-Frame)
+  const [petPopMode, setPetPopMode] = useState<PetPopMode>('color');
+  const mode: StudioMode = petPopMode === 'dots' ? 'color' : petPopMode;
   const [params, setParams] = useState<StudioParams>(DEFAULT_PARAMS);
+  const [dotOptions, setDotOptions] = useState<typeof DEFAULT_DOT_OPTIONS>(DEFAULT_DOT_OPTIONS);
+  const [externalMaskLabel, setExternalMaskLabel] = useState<string | null>(null);
   const [activeSampleId, setActiveSampleId] = useState<string>('aussie');
   const [imageLabel, setImageLabel] = useState<string>(t.samples.aussie.name);
 
@@ -239,6 +385,40 @@ export default function App() {
   const debounceTimerRef = useRef<number | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const maskInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleSelectEngineMode = useCallback((nextMode: PetPopMode) => {
+    setPetPopMode(nextMode);
+    if (nextMode === 'dots') {
+      setDockTab('dots');
+    } else if (nextMode === 'multiframe') {
+      setDockTab('frames');
+    } else {
+      setDockTab((prev) => (prev === 'dots' ? 'brushes' : prev));
+    }
+  }, []);
+
+  const handleDotOptionsChange = useCallback(
+    (patch: Partial<typeof DEFAULT_DOT_OPTIONS>) => {
+      setDotOptions((prev) => ({ ...prev, ...patch }));
+    },
+    []
+  );
+
+  const handleMaskUpload = useCallback((file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        setDotOptions((prev) => ({ ...prev, externalMask: img }));
+        setExternalMaskLabel(file.name);
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  }, []);
 
   // Keyboard shortcut 'X' to toggle Add (+) / Subtract (−) mask polarity
   useEffect(() => {
@@ -660,6 +840,17 @@ export default function App() {
           e.target.value = '';
         }}
       />
+      <input
+        ref={maskInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleMaskUpload(file);
+          e.target.value = '';
+        }}
+      />
 
       {/* LOLYLINE-STYLE WELCOME LANDING OVERLAY */}
       {showLanding && (
@@ -673,7 +864,7 @@ export default function App() {
                 <div>
                   <h1 className="text-lg font-bold tracking-tight text-white">PetPop Studio</h1>
                   <p className="text-[11px] text-[#9aa2b8]">
-                    Low Poly &amp; {s.modePbn} · 100% On-Device
+                    Low Poly · {dotText.engineLabel} · {s.modePbn} · 100% On-Device
                   </p>
                 </div>
               </div>
@@ -747,7 +938,7 @@ export default function App() {
       {/* MAIN STUDIO AREA (TOP BAR + INTERACTIVE CANVAS STAGE) */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#07080c]">
         {/* LolyLine-style Compact Dark Top Bar */}
-        <header className="h-12 px-2.5 sm:px-4 bg-[#141822] border-b border-[#2b334b] flex items-center justify-between gap-2 shrink-0 z-20">
+        <header className="h-12 px-2 sm:px-4 bg-[#141822] border-b border-[#2b334b] flex items-center justify-between gap-1.5 shrink-0 z-20">
           <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
@@ -757,24 +948,38 @@ export default function App() {
             >
               <Home className="w-4 h-4 text-[#5fa4f9]" />
             </button>
-            <span className="font-bold text-sm tracking-tight text-white truncate">PetPop</span>
-            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-[#0e111a] border border-[#2b334b] font-mono-num text-[11px] text-[#5fa4f9]">
-              {triangles.length.toLocaleString()} Δ
+            <span className="hidden sm:inline font-bold text-sm tracking-tight text-white truncate">
+              PetPop
+            </span>
+            <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-[#0e111a] border border-[#2b334b] font-mono-num text-[11px] text-[#5fa4f9]">
+              {petPopMode === 'dots'
+                ? `${dotOptions.cols}× · ${dotOptions.silhouetteMode}`
+                : `${triangles.length.toLocaleString()} Δ`}
             </span>
           </div>
 
-          {/* 3 Studio Modes */}
-          <div className="flex items-center gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
-            {(['color', 'pbn', 'multiframe'] as StudioMode[]).map((mKey) => {
+          {/* 4 Studio Models (LolyLine multi-model pattern: Poly · Puntos · PBN · Marcos) */}
+          <div className="flex items-center gap-0.5 bg-[#0b0d13] p-0.5 sm:p-1 rounded-lg border border-[#2b334b] shrink-0">
+            {(['color', 'dots', 'pbn', 'multiframe'] as PetPopMode[]).map((mKey) => {
               const label =
-                mKey === 'color' ? 'Color' : mKey === 'pbn' ? 'PBN' : s.modeMultiframe;
-              const active = mode === mKey;
+                mKey === 'color'
+                  ? 'Poly'
+                  : mKey === 'dots'
+                    ? dotText.engineLabel
+                    : mKey === 'pbn'
+                      ? 'PBN'
+                      : locale === 'en'
+                        ? 'Frames'
+                        : locale === 'fr'
+                          ? 'Cadres'
+                          : 'Marcos';
+              const active = petPopMode === mKey;
               return (
                 <button
                   key={mKey}
                   type="button"
-                  onClick={() => setMode(mKey)}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                  onClick={() => handleSelectEngineMode(mKey)}
+                  className={`px-2 py-1 rounded-md text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]/60'
                       : 'text-[#9aa2b8] hover:text-white'
@@ -787,7 +992,7 @@ export default function App() {
           </div>
 
           {/* Right Quick Actions (Photo, Compare, Original, Locale) */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => void handlePickGallery()}
@@ -798,7 +1003,7 @@ export default function App() {
               <span className="hidden sm:inline">{s.changePhoto}</span>
             </button>
 
-            {mode !== 'multiframe' && (
+            {petPopMode !== 'multiframe' && (
               <>
                 <button
                   type="button"
@@ -848,7 +1053,20 @@ export default function App() {
         {/* Interactive Canvas Stage */}
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-2 sm:p-4 overflow-y-auto relative">
           <div className="w-full max-w-[680px] flex flex-col items-center justify-center">
-            {mode === 'multiframe' ? (
+            {petPopMode === 'dots' ? (
+              <DotMosaicCanvas
+                sourceImage={loadedImage}
+                workWidth={workWidth}
+                workHeight={workHeight}
+                options={dotOptions}
+                showOriginal={showOriginal}
+                splitCompare={splitCompare}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                onFileDrop={handleFileUpload}
+                dropHintText={s.dropHint}
+              />
+            ) : petPopMode === 'multiframe' ? (
               <FrameWallPreview
                 triangles={triangles}
                 workWidth={workWidth}
@@ -891,12 +1109,16 @@ export default function App() {
             {/* Status line */}
             <div className="w-full mt-2 flex items-center justify-between text-[11px] text-[#9aa2b8] px-1">
               <span>
-                {imageLabel} · {triangles.length.toLocaleString()} {s.trianglesUnit}
+                {petPopMode === 'dots'
+                  ? `${imageLabel} · ${dotOptions.cols} cols · ${dotText.modes[dotOptions.silhouetteMode].name}`
+                  : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}`}
               </span>
-              {isComputing && <span className="text-[#5fa4f9]">{s.recalculating}…</span>}
+              {petPopMode !== 'dots' && isComputing && (
+                <span className="text-[#5fa4f9]">{s.recalculating}…</span>
+              )}
             </div>
 
-            {mode === 'pbn' && pbnPalette.length > 0 && (
+            {petPopMode === 'pbn' && pbnPalette.length > 0 && (
               <div className="w-full mt-2">
                 <PbnPaletteBar
                   palette={pbnPalette}
@@ -921,13 +1143,18 @@ export default function App() {
         <div className="flex items-center justify-between gap-1 px-2 py-1.5 bg-[#0b0d13] border-b border-[#2b334b] shrink-0">
           <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1">
             {(
-              [
-                { id: 'brushes', label: s.tabBrushes, icon: <Sparkles className="w-3.5 h-3.5" /> },
-                { id: 'geometry', label: s.tabGeometry, icon: <Sliders className="w-3.5 h-3.5" /> },
-                { id: 'color', label: s.tabColor, icon: <Palette className="w-3.5 h-3.5" /> },
-                { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
-                { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
-              ] as { id: DockTab; label: string; icon: React.ReactNode }[]
+              petPopMode === 'dots'
+                ? [
+                    { id: 'dots', label: dotText.tabLabel, icon: <CircleDot className="w-3.5 h-3.5" /> },
+                    { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                  ]
+                : [
+                    { id: 'brushes', label: s.tabBrushes, icon: <Sparkles className="w-3.5 h-3.5" /> },
+                    { id: 'geometry', label: s.tabGeometry, icon: <Sliders className="w-3.5 h-3.5" /> },
+                    { id: 'color', label: s.tabColor, icon: <Palette className="w-3.5 h-3.5" /> },
+                    { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
+                    { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                  ]
             ).map((tab) => {
               const active = dockTab === tab.id;
               return (
@@ -935,9 +1162,10 @@ export default function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => {
-                    setDockTab(tab.id);
-                    if (tab.id === 'frames' && mode !== 'multiframe') {
-                      setMode('multiframe');
+                    const nextTab = tab.id as DockTab;
+                    setDockTab(nextTab);
+                    if (nextTab === 'frames' && petPopMode !== 'multiframe') {
+                      setPetPopMode('multiframe');
                     }
                   }}
                   className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
@@ -965,6 +1193,312 @@ export default function App() {
 
         {/* Scrollable Dock Content */}
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+          {dockTab === 'dots' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {dotText.sectionTitle}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDotOptions(DEFAULT_DOT_OPTIONS);
+                    setExternalMaskLabel(null);
+                  }}
+                  className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                >
+                  {dotText.reset}
+                </button>
+              </div>
+
+              {/* 3 Silhouette Modes (preserve | emphasis | cutout) */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] text-[#9aa2b8] block">{dotText.modeLabel}</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['preserve', 'emphasis', 'cutout'] as SilhouetteMode[]).map((sm) => {
+                    const active = dotOptions.silhouetteMode === sm;
+                    return (
+                      <button
+                        key={sm}
+                        type="button"
+                        onClick={() => handleDotOptionsChange({ silhouetteMode: sm })}
+                        className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold">{dotText.modes[sm].name}</div>
+                        <div className="text-[9.5px] opacity-80 leading-tight mt-0.5">
+                          {dotText.modes[sm].desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Columns & Aspect Ratio */}
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-white font-semibold">{dotText.cols}</span>
+                  <span className="font-mono-num font-semibold text-[#5fa4f9]">
+                    {dotOptions.cols}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={20}
+                  max={80}
+                  step={1}
+                  value={dotOptions.cols}
+                  onChange={(e) => handleDotOptionsChange({ cols: Number(e.target.value) })}
+                  className="loly-slider"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                {ASPECT_OPTIONS.map((ar) => (
+                  <button
+                    key={ar}
+                    type="button"
+                    onClick={() => handleParamsChange({ aspectRatio: ar })}
+                    className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                      params.aspectRatio === ar
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    {t.aspectRatios[ar]}
+                  </button>
+                ))}
+              </div>
+
+              {/* Min / Max Radius */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{dotText.minRadius}</span>
+                    <span className="font-mono-num text-white">
+                      {dotOptions.minRadius.toFixed(2)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.2}
+                    max={0.5}
+                    step={0.01}
+                    value={dotOptions.minRadius}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      handleDotOptionsChange({
+                        minRadius: val,
+                        maxRadius: Math.max(val, dotOptions.maxRadius),
+                      });
+                    }}
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{dotText.maxRadius}</span>
+                    <span className="font-mono-num text-white">
+                      {dotOptions.maxRadius.toFixed(2)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.25}
+                    max={0.5}
+                    step={0.01}
+                    value={dotOptions.maxRadius}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      handleDotOptionsChange({
+                        maxRadius: val,
+                        minRadius: Math.min(val, dotOptions.minRadius),
+                      });
+                    }}
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Saturation & Contrast */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{dotText.saturation}</span>
+                    <span className="font-mono-num text-white">
+                      {dotOptions.saturation.toFixed(2)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={2.0}
+                    step={0.05}
+                    value={dotOptions.saturation}
+                    onChange={(e) =>
+                      handleDotOptionsChange({ saturation: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{dotText.contrast}</span>
+                    <span className="font-mono-num text-white">
+                      {dotOptions.contrast.toFixed(2)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.7}
+                    max={1.6}
+                    step={0.02}
+                    value={dotOptions.contrast}
+                    onChange={(e) =>
+                      handleDotOptionsChange({ contrast: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Bead/LED Shading & Edge Sharpness */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{dotText.shading}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(dotOptions.shading * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.45}
+                    step={0.01}
+                    value={dotOptions.shading}
+                    onChange={(e) => handleDotOptionsChange({ shading: Number(e.target.value) })}
+                    className="loly-slider loly-slider-gold"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{dotText.sharpness}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(dotOptions.edgeSharpness * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={dotOptions.edgeSharpness}
+                    onChange={(e) =>
+                      handleDotOptionsChange({ edgeSharpness: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Silhouette Threshold & Background Dim */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{dotText.threshold}</span>
+                    <span className="font-mono-num text-white">
+                      {dotOptions.silhouetteThreshold.toFixed(2)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.08}
+                    max={0.4}
+                    step={0.01}
+                    value={dotOptions.silhouetteThreshold}
+                    onChange={(e) =>
+                      handleDotOptionsChange({ silhouetteThreshold: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{dotText.bgDim}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(dotOptions.backgroundDim * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.95}
+                    step={0.02}
+                    value={dotOptions.backgroundDim}
+                    onChange={(e) =>
+                      handleDotOptionsChange({ backgroundDim: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Background Color & Optional External Mask */}
+              <div className="pt-1 border-t border-[#2b334b] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] text-[#9aa2b8]">{dotText.bgColor}</span>
+                  <div className="flex items-center gap-1">
+                    {DOT_BG_PRESETS.map((bg) => (
+                      <button
+                        key={bg.color}
+                        type="button"
+                        onClick={() => handleDotOptionsChange({ bgColor: bg.color })}
+                        title={bg.label}
+                        className={`w-5 h-5 rounded-full border cursor-pointer ${
+                          dotOptions.bgColor === bg.color
+                            ? 'ring-2 ring-[#5fa4f9] border-white'
+                            : 'border-[#2b334b]'
+                        }`}
+                        style={{ backgroundColor: bg.color }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] text-[#9aa2b8] truncate">
+                    {externalMaskLabel ? `Mask: ${externalMaskLabel}` : dotText.maskLabel}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => maskInputRef.current?.click()}
+                      className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] hover:border-[#5fa4f9] text-[10px] font-semibold text-white cursor-pointer"
+                    >
+                      {dotText.maskUpload}
+                    </button>
+                    {dotOptions.externalMask && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleDotOptionsChange({ externalMask: null });
+                          setExternalMaskLabel(null);
+                        }}
+                        className="px-2 py-1 rounded-md bg-[#4a2328] border border-[#e05252] text-[10px] font-semibold text-white cursor-pointer"
+                      >
+                        {dotText.maskClear}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
           {dockTab === 'brushes' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between">
@@ -1357,7 +1891,7 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setFrameGridId(gId);
-                      setMode('multiframe');
+                      setPetPopMode('multiframe');
                     }}
                     className={`py-2 px-2 rounded-lg border text-[11px] font-semibold cursor-pointer ${
                       frameGridId === gId
@@ -1413,122 +1947,190 @@ export default function App() {
                 Exportar y Compartir
               </span>
 
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={exportBusyKey !== null}
-                  onClick={() =>
-                    void runExport('preview', () =>
-                      downloadPreviewPng(triangles, workWidth, workHeight, mode, params.showMesh)
-                    )
-                  }
-                  className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
-                  <span className="truncate">{s.freePreviewBtn}</span>
-                </button>
+              {petPopMode === 'dots' ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('dots-hd', () =>
+                          downloadDotMosaicPng(loadedImage, workWidth, workHeight, dotOptions, 2)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
+                        <span>{dotText.exportHd}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a]" />
+                    </button>
 
-                <button
-                  type="button"
-                  disabled={exportBusyKey !== null}
-                  onClick={() =>
-                    void runExport('story', () =>
-                      downloadStoryPng(
-                        triangles,
-                        workWidth,
-                        workHeight,
-                        mode,
-                        params.showMesh,
-                        s.storySignature
-                      )
-                    )
-                  }
-                  className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
-                  <span className="truncate">{s.storyExportBtn}</span>
-                </button>
-              </div>
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('dots-ultra', () =>
+                          downloadDotMosaicPng(loadedImage, workWidth, workHeight, dotOptions, 3)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <CircleDot className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{dotText.exportUltra}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#f59f33]" />
+                    </button>
 
-              <div className="grid grid-cols-1 gap-1.5 pt-1">
-                <button
-                  type="button"
-                  disabled={exportBusyKey !== null}
-                  onClick={() =>
-                    void runExport('svg', () =>
-                      downloadMasterSvg(triangles, workWidth, workHeight, mode, params.showMesh)
-                    )
-                  }
-                  className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
-                >
-                  <span className="flex items-center gap-2 truncate">
-                    <Layers className="w-3.5 h-3.5 text-[#f59f33]" />
-                    <span>{t.modal.downloadSvg}</span>
-                  </span>
-                  <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
-                </button>
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('dots-story', () =>
+                          downloadDotMosaicStoryPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            dotOptions,
+                            s.storySignature
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                        <span>{s.storyExportBtn}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null}
+                      onClick={() =>
+                        void runExport('preview', () =>
+                          downloadPreviewPng(triangles, workWidth, workHeight, mode, params.showMesh)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
+                      <span className="truncate">{s.freePreviewBtn}</span>
+                    </button>
 
-                <button
-                  type="button"
-                  disabled={exportBusyKey !== null}
-                  onClick={() =>
-                    void runExport('png300', () =>
-                      downloadMasterPng300Dpi(
-                        triangles,
-                        workWidth,
-                        workHeight,
-                        mode,
-                        params.showMesh
-                      )
-                    )
-                  }
-                  className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
-                >
-                  <span className="flex items-center gap-2 truncate">
-                    <ImageIcon className="w-3.5 h-3.5 text-[#f59f33]" />
-                    <span>{t.modal.downloadPng300}</span>
-                  </span>
-                  <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
-                </button>
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null}
+                      onClick={() =>
+                        void runExport('story', () =>
+                          downloadStoryPng(
+                            triangles,
+                            workWidth,
+                            workHeight,
+                            mode,
+                            params.showMesh,
+                            s.storySignature
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                      <span className="truncate">{s.storyExportBtn}</span>
+                    </button>
+                  </div>
 
-                <button
-                  type="button"
-                  disabled={exportBusyKey !== null}
-                  onClick={() => void runExport('pbn', handleExportPbnPdf)}
-                  className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
-                >
-                  <span className="flex items-center gap-2 truncate">
-                    <FileText className="w-3.5 h-3.5 text-[#f59f33]" />
-                    <span>{t.modal.downloadPbnPdf}</span>
-                  </span>
-                  <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
-                </button>
+                  <div className="grid grid-cols-1 gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null}
+                      onClick={() =>
+                        void runExport('svg', () =>
+                          downloadMasterSvg(triangles, workWidth, workHeight, mode, params.showMesh)
+                        )
+                      }
+                      className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Layers className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{t.modal.downloadSvg}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                    </button>
 
-                <button
-                  type="button"
-                  disabled={exportBusyKey !== null}
-                  onClick={() =>
-                    void runExport('mf', () =>
-                      downloadMultiFramePdf(
-                        triangles,
-                        workWidth,
-                        workHeight,
-                        activeGridPreset,
-                        gutterPercent,
-                        params.showMesh,
-                        locale
-                      )
-                    )
-                  }
-                  className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
-                >
-                  <span className="flex items-center gap-2 truncate">
-                    <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
-                    <span>{t.modal.downloadMultiFramePdf}</span>
-                  </span>
-                  <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
-                </button>
-              </div>
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null}
+                      onClick={() =>
+                        void runExport('png300', () =>
+                          downloadMasterPng300Dpi(
+                            triangles,
+                            workWidth,
+                            workHeight,
+                            mode,
+                            params.showMesh
+                          )
+                        )
+                      }
+                      className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{t.modal.downloadPng300}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null}
+                      onClick={() => void runExport('pbn', handleExportPbnPdf)}
+                      className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <FileText className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{t.modal.downloadPbnPdf}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null}
+                      onClick={() =>
+                        void runExport('mf', () =>
+                          downloadMultiFramePdf(
+                            triangles,
+                            workWidth,
+                            workHeight,
+                            activeGridPreset,
+                            gutterPercent,
+                            params.showMesh,
+                            locale
+                          )
+                        )
+                      }
+                      className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
