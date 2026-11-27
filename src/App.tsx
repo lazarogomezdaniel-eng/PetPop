@@ -14,11 +14,14 @@ import {
   Image as ImageIcon,
   Layers,
   Palette,
+  Pause,
+  Play,
   RotateCcw,
   Sliders,
   Sparkles,
   Trash2,
   Upload,
+  Waves,
 } from 'lucide-react';
 import {
   DotMosaicCanvas,
@@ -27,6 +30,11 @@ import {
 } from './components/DotMosaicCanvas';
 import { FrameWallPreview } from './components/FrameWallPreview';
 import { PbnPaletteBar } from './components/PbnPaletteBar';
+import {
+  downloadScanlinePng,
+  downloadScanlineStoryPng,
+  ScanlineCanvas,
+} from './components/ScanlineCanvas';
 import { StudioCanvas } from './components/StudioCanvas';
 import { SAMPLE_PORTRAITS, type SamplePortrait } from './data/samples';
 import {
@@ -60,13 +68,14 @@ import {
 } from './engine/types';
 import { detectInitialLocale, MESSAGES } from './i18n/messages';
 import { initPetPopNativeBridge, pickPhotoNativeOrNull } from './lib/capacitorBridge';
+import type { ScanlineRefractionOptions } from './utils/scanlineRefractionEffect';
 import type { SilhouetteDotMosaicOptions, SilhouetteMode } from './utils/silhouetteDotMosaic';
 
 const BRUSH_GRID_SIZE = 128;
 const MAX_WORK_SIDE = 960;
 
-type PetPopMode = StudioMode | 'dots';
-type DockTab = 'dots' | 'brushes' | 'geometry' | 'color' | 'frames' | 'export';
+type PetPopMode = StudioMode | 'dots' | 'scanline';
+type DockTab = 'dots' | 'scanline' | 'brushes' | 'geometry' | 'color' | 'frames' | 'export';
 
 const DEFAULT_PARAMS: StudioParams = {
   density: 950,
@@ -100,6 +109,111 @@ const DEFAULT_DOT_OPTIONS: Required<Omit<SilhouetteDotMosaicOptions, 'externalMa
   silhouetteMode: 'preserve',
   bgColor: '#000000',
   externalMask: null,
+};
+
+const DEFAULT_SCANLINE_OPTIONS: Required<ScanlineRefractionOptions> = {
+  lineCount: 126,
+  waveAmplitude: 13,
+  reliefHeight: 22,
+  waveFrequency: 5.5,
+  chromaticShift: 7,
+  reflectionIntensity: 1.0,
+  smearAmount: 0.48,
+  lineGlow: 1.25,
+  colorMix: 0.14,
+  bgColor: '#0B0316',
+};
+
+const SCANLINE_BG_PRESETS = [
+  { color: '#0B0316', label: 'Violeta' },
+  { color: '#000000', label: 'Negro' },
+  { color: '#07111E', label: 'Abisal' },
+  { color: '#1A0728', label: 'Púrpura' },
+];
+
+const SCANLINE_LABELS: Record<
+  Locale,
+  {
+    engineLabel: string;
+    tabLabel: string;
+    sectionTitle: string;
+    lineCount: string;
+    waveAmplitude: string;
+    reliefHeight: string;
+    waveFrequency: string;
+    chromaticShift: string;
+    reflectionIntensity: string;
+    smearAmount: string;
+    lineGlow: string;
+    colorMix: string;
+    bgColor: string;
+    animateOn: string;
+    animateOff: string;
+    exportHd: string;
+    exportUltra: string;
+    reset: string;
+  }
+> = {
+  es: {
+    engineLabel: 'Ondas',
+    tabLabel: 'Ondas',
+    sectionTitle: 'Scanline · Refracción 3D',
+    lineCount: 'Líneas horizontales',
+    waveAmplitude: 'Amplitud de onda',
+    reliefHeight: 'Relieve vertical 3D',
+    waveFrequency: 'Frecuencia de onda',
+    chromaticShift: 'Eco cromático',
+    reflectionIntensity: 'Reflejos Sobel',
+    smearAmount: 'Arrastre líquido',
+    lineGlow: 'Brillo de líneas',
+    colorMix: 'Mezcla color foto',
+    bgColor: 'Fondo base',
+    animateOn: 'Pausar onda',
+    animateOff: 'Animar onda',
+    exportHd: 'Descargar PNG HD (Scanlines)',
+    exportUltra: 'Descargar PNG Ultra 3x',
+    reset: 'Restablecer',
+  },
+  en: {
+    engineLabel: 'Waves',
+    tabLabel: 'Waves',
+    sectionTitle: 'Scanline · 3D Refraction',
+    lineCount: 'Horizontal lines',
+    waveAmplitude: 'Wave amplitude',
+    reliefHeight: '3D vertical relief',
+    waveFrequency: 'Wave frequency',
+    chromaticShift: 'Chromatic shift',
+    reflectionIntensity: 'Sobel reflections',
+    smearAmount: 'Liquid smear',
+    lineGlow: 'Line glow',
+    colorMix: 'Original color mix',
+    bgColor: 'Base background',
+    animateOn: 'Pause wave',
+    animateOff: 'Animate wave',
+    exportHd: 'Download HD PNG (Scanlines)',
+    exportUltra: 'Download Ultra 3x PNG',
+    reset: 'Reset',
+  },
+  fr: {
+    engineLabel: 'Ondes',
+    tabLabel: 'Ondes',
+    sectionTitle: 'Scanline · Réfraction 3D',
+    lineCount: 'Lignes horizontales',
+    waveAmplitude: 'Amplitude d’onde',
+    reliefHeight: 'Relief 3D vertical',
+    waveFrequency: 'Fréquence d’onde',
+    chromaticShift: 'Écho chromatique',
+    reflectionIntensity: 'Reflets Sobel',
+    smearAmount: 'Traînée liquide',
+    lineGlow: 'Éclat des lignes',
+    colorMix: 'Mix couleur photo',
+    bgColor: 'Fond de base',
+    animateOn: 'Pause onde',
+    animateOff: 'Animer onde',
+    exportHd: 'Télécharger PNG HD (Scanlines)',
+    exportUltra: 'Télécharger PNG Ultra 3x',
+    reset: 'Réinitialiser',
+  },
 };
 
 const DOT_BG_PRESETS = [
@@ -327,6 +441,7 @@ export default function App() {
   const t = MESSAGES[locale];
   const s = t.studio;
   const dotText = DOT_LABELS[locale];
+  const scanText = SCANLINE_LABELS[locale];
 
   // LolyLine-style Welcome Landing & Collapsible Dock state
   const [showLanding, setShowLanding] = useState<boolean>(false);
@@ -334,11 +449,15 @@ export default function App() {
   const [dockTab, setDockTab] = useState<DockTab>('brushes');
   const [exportBusyKey, setExportBusyKey] = useState<string | null>(null);
 
-  // Core studio state (LolyLine-style multi-engine selector: Low Poly | Dots | PBN | Multi-Frame)
+  // Core studio state (LolyLine-style multi-engine selector: Poly | Puntos | Ondas | PBN | Marcos)
   const [petPopMode, setPetPopMode] = useState<PetPopMode>('color');
-  const mode: StudioMode = petPopMode === 'dots' ? 'color' : petPopMode;
+  const mode: StudioMode =
+    petPopMode === 'dots' || petPopMode === 'scanline' ? 'color' : petPopMode;
   const [params, setParams] = useState<StudioParams>(DEFAULT_PARAMS);
   const [dotOptions, setDotOptions] = useState<typeof DEFAULT_DOT_OPTIONS>(DEFAULT_DOT_OPTIONS);
+  const [scanlineOptions, setScanlineOptions] =
+    useState<Required<ScanlineRefractionOptions>>(DEFAULT_SCANLINE_OPTIONS);
+  const [scanlineAnimate, setScanlineAnimate] = useState<boolean>(false);
   const [externalMaskLabel, setExternalMaskLabel] = useState<string | null>(null);
   const [activeSampleId, setActiveSampleId] = useState<string>('aussie');
   const [imageLabel, setImageLabel] = useState<string>(t.samples.aussie.name);
@@ -391,16 +510,25 @@ export default function App() {
     setPetPopMode(nextMode);
     if (nextMode === 'dots') {
       setDockTab('dots');
+    } else if (nextMode === 'scanline') {
+      setDockTab('scanline');
     } else if (nextMode === 'multiframe') {
       setDockTab('frames');
     } else {
-      setDockTab((prev) => (prev === 'dots' ? 'brushes' : prev));
+      setDockTab((prev) => (prev === 'dots' || prev === 'scanline' ? 'brushes' : prev));
     }
   }, []);
 
   const handleDotOptionsChange = useCallback(
     (patch: Partial<typeof DEFAULT_DOT_OPTIONS>) => {
       setDotOptions((prev) => ({ ...prev, ...patch }));
+    },
+    []
+  );
+
+  const handleScanlineOptionsChange = useCallback(
+    (patch: Partial<Required<ScanlineRefractionOptions>>) => {
+      setScanlineOptions((prev) => ({ ...prev, ...patch }));
     },
     []
   );
@@ -954,32 +1082,36 @@ export default function App() {
             <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-[#0e111a] border border-[#2b334b] font-mono-num text-[11px] text-[#5fa4f9]">
               {petPopMode === 'dots'
                 ? `${dotOptions.cols}× · ${dotOptions.silhouetteMode}`
-                : `${triangles.length.toLocaleString()} Δ`}
+                : petPopMode === 'scanline'
+                  ? `${scanlineOptions.lineCount} ln · ${scanlineOptions.reliefHeight}px`
+                  : `${triangles.length.toLocaleString()} Δ`}
             </span>
           </div>
 
-          {/* 4 Studio Models (LolyLine multi-model pattern: Poly · Puntos · PBN · Marcos) */}
+          {/* 5 Studio Models (LolyLine multi-model pattern: Poly · Puntos · Ondas · PBN · Marcos) */}
           <div className="flex items-center gap-0.5 bg-[#0b0d13] p-0.5 sm:p-1 rounded-lg border border-[#2b334b] shrink-0">
-            {(['color', 'dots', 'pbn', 'multiframe'] as PetPopMode[]).map((mKey) => {
+            {(['color', 'dots', 'scanline', 'pbn', 'multiframe'] as PetPopMode[]).map((mKey) => {
               const label =
                 mKey === 'color'
                   ? 'Poly'
                   : mKey === 'dots'
                     ? dotText.engineLabel
-                    : mKey === 'pbn'
-                      ? 'PBN'
-                      : locale === 'en'
-                        ? 'Frames'
-                        : locale === 'fr'
-                          ? 'Cadres'
-                          : 'Marcos';
+                    : mKey === 'scanline'
+                      ? scanText.engineLabel
+                      : mKey === 'pbn'
+                        ? 'PBN'
+                        : locale === 'en'
+                          ? 'Frames'
+                          : locale === 'fr'
+                            ? 'Cadres'
+                            : 'Marcos';
               const active = petPopMode === mKey;
               return (
                 <button
                   key={mKey}
                   type="button"
                   onClick={() => handleSelectEngineMode(mKey)}
-                  className={`px-2 py-1 rounded-md text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`px-1.5 sm:px-2 py-1 rounded-md text-[10px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]/60'
                       : 'text-[#9aa2b8] hover:text-white'
@@ -1066,6 +1198,20 @@ export default function App() {
                 onFileDrop={handleFileUpload}
                 dropHintText={s.dropHint}
               />
+            ) : petPopMode === 'scanline' ? (
+              <ScanlineCanvas
+                sourceImage={loadedImage}
+                workWidth={workWidth}
+                workHeight={workHeight}
+                options={scanlineOptions}
+                animate={scanlineAnimate}
+                showOriginal={showOriginal}
+                splitCompare={splitCompare}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                onFileDrop={handleFileUpload}
+                dropHintText={s.dropHint}
+              />
             ) : petPopMode === 'multiframe' ? (
               <FrameWallPreview
                 triangles={triangles}
@@ -1111,9 +1257,11 @@ export default function App() {
               <span>
                 {petPopMode === 'dots'
                   ? `${imageLabel} · ${dotOptions.cols} cols · ${dotText.modes[dotOptions.silhouetteMode].name}`
-                  : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}`}
+                  : petPopMode === 'scanline'
+                    ? `${imageLabel} · ${scanlineOptions.lineCount} lines · ${scanlineOptions.reliefHeight}px`
+                    : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}`}
               </span>
-              {petPopMode !== 'dots' && isComputing && (
+              {petPopMode !== 'dots' && petPopMode !== 'scanline' && isComputing && (
                 <span className="text-[#5fa4f9]">{s.recalculating}…</span>
               )}
             </div>
@@ -1148,13 +1296,18 @@ export default function App() {
                     { id: 'dots', label: dotText.tabLabel, icon: <CircleDot className="w-3.5 h-3.5" /> },
                     { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
                   ]
-                : [
-                    { id: 'brushes', label: s.tabBrushes, icon: <Sparkles className="w-3.5 h-3.5" /> },
-                    { id: 'geometry', label: s.tabGeometry, icon: <Sliders className="w-3.5 h-3.5" /> },
-                    { id: 'color', label: s.tabColor, icon: <Palette className="w-3.5 h-3.5" /> },
-                    { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
-                    { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
-                  ]
+                : petPopMode === 'scanline'
+                  ? [
+                      { id: 'scanline', label: scanText.tabLabel, icon: <Waves className="w-3.5 h-3.5" /> },
+                      { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                    ]
+                  : [
+                      { id: 'brushes', label: s.tabBrushes, icon: <Sparkles className="w-3.5 h-3.5" /> },
+                      { id: 'geometry', label: s.tabGeometry, icon: <Sliders className="w-3.5 h-3.5" /> },
+                      { id: 'color', label: s.tabColor, icon: <Palette className="w-3.5 h-3.5" /> },
+                      { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
+                      { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                    ]
             ).map((tab) => {
               const active = dockTab === tab.id;
               return (
@@ -1193,6 +1346,267 @@ export default function App() {
 
         {/* Scrollable Dock Content */}
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+          {dockTab === 'scanline' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {scanText.sectionTitle}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setScanlineAnimate((v) => !v)}
+                    className={`px-2 py-1 rounded-md border text-[10px] font-semibold flex items-center gap-1 cursor-pointer ${
+                      scanlineAnimate
+                        ? 'bg-[#1e5236] border-[#1fd88a] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                    }`}
+                  >
+                    {scanlineAnimate ? (
+                      <Pause className="w-3 h-3 text-[#1fd88a]" />
+                    ) : (
+                      <Play className="w-3 h-3 text-[#5fa4f9]" />
+                    )}
+                    <span>{scanlineAnimate ? scanText.animateOn : scanText.animateOff}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScanlineOptions(DEFAULT_SCANLINE_OPTIONS)}
+                    className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                  >
+                    {scanText.reset}
+                  </button>
+                </div>
+              </div>
+
+              {/* Line Count + Aspect Ratio */}
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-white font-semibold">{scanText.lineCount}</span>
+                  <span className="font-mono-num font-semibold text-[#5fa4f9]">
+                    {scanlineOptions.lineCount}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={50}
+                  max={180}
+                  step={2}
+                  value={scanlineOptions.lineCount}
+                  onChange={(e) =>
+                    handleScanlineOptionsChange({ lineCount: Number(e.target.value) })
+                  }
+                  className="loly-slider"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                {ASPECT_OPTIONS.map((ar) => (
+                  <button
+                    key={ar}
+                    type="button"
+                    onClick={() => handleParamsChange({ aspectRatio: ar })}
+                    className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                      params.aspectRatio === ar
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    {t.aspectRatios[ar]}
+                  </button>
+                ))}
+              </div>
+
+              {/* Wave Amplitude & 3D Relief */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{scanText.waveAmplitude}</span>
+                    <span className="font-mono-num text-white">
+                      {scanlineOptions.waveAmplitude}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={28}
+                    step={1}
+                    value={scanlineOptions.waveAmplitude}
+                    onChange={(e) =>
+                      handleScanlineOptionsChange({ waveAmplitude: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{scanText.reliefHeight}</span>
+                    <span className="font-mono-num text-white">
+                      {scanlineOptions.reliefHeight}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={40}
+                    step={1}
+                    value={scanlineOptions.reliefHeight}
+                    onChange={(e) =>
+                      handleScanlineOptionsChange({ reliefHeight: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Wave Frequency & Chromatic Shift */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{scanText.waveFrequency}</span>
+                    <span className="font-mono-num text-white">
+                      {scanlineOptions.waveFrequency.toFixed(1)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1}
+                    max={12}
+                    step={0.5}
+                    value={scanlineOptions.waveFrequency}
+                    onChange={(e) =>
+                      handleScanlineOptionsChange({ waveFrequency: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{scanText.chromaticShift}</span>
+                    <span className="font-mono-num text-white">
+                      {scanlineOptions.chromaticShift}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={16}
+                    step={1}
+                    value={scanlineOptions.chromaticShift}
+                    onChange={(e) =>
+                      handleScanlineOptionsChange({ chromaticShift: Number(e.target.value) })
+                    }
+                    className="loly-slider loly-slider-gold"
+                  />
+                </div>
+              </div>
+
+              {/* Reflection Intensity & Liquid Smear */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{scanText.reflectionIntensity}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(scanlineOptions.reflectionIntensity * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1.5}
+                    step={0.05}
+                    value={scanlineOptions.reflectionIntensity}
+                    onChange={(e) =>
+                      handleScanlineOptionsChange({ reflectionIntensity: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{scanText.smearAmount}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(scanlineOptions.smearAmount * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={scanlineOptions.smearAmount}
+                    onChange={(e) =>
+                      handleScanlineOptionsChange({ smearAmount: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Line Glow & Color Mix */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{scanText.lineGlow}</span>
+                    <span className="font-mono-num text-white">
+                      {scanlineOptions.lineGlow.toFixed(2)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={2}
+                    step={0.05}
+                    value={scanlineOptions.lineGlow}
+                    onChange={(e) =>
+                      handleScanlineOptionsChange({ lineGlow: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{scanText.colorMix}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(scanlineOptions.colorMix * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={scanlineOptions.colorMix}
+                    onChange={(e) =>
+                      handleScanlineOptionsChange({ colorMix: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Base Background */}
+              <div className="pt-1 border-t border-[#2b334b] flex items-center justify-between gap-2">
+                <span className="text-[10.5px] text-[#9aa2b8]">{scanText.bgColor}</span>
+                <div className="flex items-center gap-1">
+                  {SCANLINE_BG_PRESETS.map((bg) => (
+                    <button
+                      key={bg.color}
+                      type="button"
+                      onClick={() => handleScanlineOptionsChange({ bgColor: bg.color })}
+                      title={bg.label}
+                      className={`w-5 h-5 rounded-full border cursor-pointer ${
+                        scanlineOptions.bgColor === bg.color
+                          ? 'ring-2 ring-[#5fa4f9] border-white'
+                          : 'border-[#2b334b]'
+                      }`}
+                      style={{ backgroundColor: bg.color }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
           {dockTab === 'dots' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between">
@@ -1997,6 +2411,70 @@ export default function App() {
                             workWidth,
                             workHeight,
                             dotOptions,
+                            s.storySignature
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                        <span>{s.storyExportBtn}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                    </button>
+                  </div>
+                </div>
+              ) : petPopMode === 'scanline' ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('scanline-hd', () =>
+                          downloadScanlinePng(loadedImage, workWidth, workHeight, scanlineOptions, 2)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
+                        <span>{scanText.exportHd}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('scanline-ultra', () =>
+                          downloadScanlinePng(loadedImage, workWidth, workHeight, scanlineOptions, 3)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Waves className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{scanText.exportUltra}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#f59f33]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('scanline-story', () =>
+                          downloadScanlineStoryPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            scanlineOptions,
                             s.storySignature
                           )
                         )
