@@ -1316,6 +1316,32 @@ export default function App() {
                   );
                 })}
               </div>
+
+              {params.palette !== 'natural' && (
+                <div className="pt-2.5 border-t border-[#2b334b] space-y-1">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-white font-semibold">{s.paletteOpacityLabel}</span>
+                    <span className="font-mono-num font-semibold text-[#5fa4f9]">
+                      {params.paletteOpacity ?? 72}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={2}
+                    value={params.paletteOpacity ?? 72}
+                    onChange={(e) =>
+                      handleParamsChange({ paletteOpacity: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                  <div className="flex justify-between text-[10px] text-[#9aa2b8]">
+                    <span>{s.paletteOpacityLow}</span>
+                    <span>{s.paletteOpacityHigh}</span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
