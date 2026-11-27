@@ -1065,11 +1065,30 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Sliders */}
+              {/* Global Triangle Density Slider (affects entire portrait) */}
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-[#9aa2b8]">{s.densityLabel}</span>
+                  <span className="font-mono-num font-semibold text-white">
+                    {params.density} pts
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={250}
+                  max={2200}
+                  step={50}
+                  value={params.density}
+                  onChange={(e) => handleParamsChange({ density: Number(e.target.value) })}
+                  className="loly-slider"
+                />
+              </div>
+
+              {/* Selected-Zone Detail Triangle Size Slider (strictly inside painted zone) */}
               {brushTool === 'detail' && (
                 <div>
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-[#9aa2b8]">{s.detailTrianglesLabel}</span>
+                    <span className="text-white font-semibold">{s.detailTrianglesLabel}</span>
                     <span className="font-mono-num font-semibold text-[#5fa4f9]">
                       {params.detailIntensity}%
                     </span>
@@ -1078,12 +1097,17 @@ export default function App() {
                     type="range"
                     min={0}
                     max={100}
+                    step={2}
                     value={params.detailIntensity}
                     onChange={(e) =>
                       handleParamsChange({ detailIntensity: Number(e.target.value) })
                     }
                     className="loly-slider"
                   />
+                  <div className="flex justify-between text-[10px] text-[#9aa2b8] mt-0.5">
+                    <span>{s.detailTrianglesScaleLow}</span>
+                    <span>{s.detailTrianglesScaleHigh}</span>
+                  </div>
                 </div>
               )}
 
