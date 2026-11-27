@@ -1,0 +1,1488 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Camera,
+  ChevronDown,
+  ChevronUp,
+  Columns2,
+  Download,
+  Eraser,
+  Eye,
+  FileText,
+  Frame,
+  Home,
+  Image as ImageIcon,
+  Layers,
+  Palette,
+  RotateCcw,
+  Sliders,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { FrameWallPreview } from './components/FrameWallPreview';
+import { PbnPaletteBar } from './components/PbnPaletteBar';
+import { StudioCanvas } from './components/StudioCanvas';
+import { SAMPLE_PORTRAITS, type SamplePortrait } from './data/samples';
+import {
+  downloadMasterPng300Dpi,
+  downloadMasterSvg,
+  downloadMultiFramePdf,
+  downloadPaintByNumbersPdf,
+  downloadPreviewPng,
+  downloadStoryPng,
+} from './engine/exporters';
+import { quantizePaintByNumbers } from './engine/paintByNumbers';
+import { labDistanceSq, rgbToLab } from './engine/palettes';
+import {
+  FRAME_GRID_PRESETS,
+  type AspectRatioOption,
+  type BrushPolarity,
+  type BrushTool,
+  type FrameFinish,
+  type FrameGridId,
+  type LabColor,
+  type Locale,
+  type PaletteColorEntry,
+  type PaletteId,
+  type RGB,
+  type StudioMode,
+  type StudioParams,
+  type TriangleData,
+  type UnifyBgTone,
+  type WorkerRequest,
+  type WorkerResponse,
+} from './engine/types';
+import { detectInitialLocale, MESSAGES } from './i18n/messages';
+import { initPetPopNativeBridge, pickPhotoNativeOrNull } from './lib/capacitorBridge';
+
+const BRUSH_GRID_SIZE = 128;
+const MAX_WORK_SIDE = 960;
+
+type DockTab = 'brushes' | 'geometry' | 'color' | 'frames' | 'export';
+
+const DEFAULT_PARAMS: StudioParams = {
+  density: 950,
+  detailIntensity: 62,
+  edgeSensitivity: 68,
+  aspectRatio: '4:5',
+  palette: 'natural',
+  showMesh: false,
+  pbnColors: 16,
+  seed: 42,
+  unifyBackground: false,
+  unifyStrength: 65,
+  bgTolerance: 42,
+  unifyBgTone: 'exterior',
+  unifySampleRgb: null,
+};
+
+const ASPECT_OPTIONS: AspectRatioOption[] = ['original', '1:1', '4:5', '3:4', 'a4'];
+const PALETTE_ORDER: PaletteId[] = [
+  'natural',
+  'editorial',
+  'pastel',
+  'popart',
+  'wpap',
+  'graphite',
+];
+const PALETTE_SWATCHES: Record<PaletteId, string[]> = {
+  natural: ['#8B5E3C', '#C49A6C', '#E6D2B5', '#3B2F2F'],
+  editorial: ['#C2410C', '#EA580C', '#FDE68A', '#292524'],
+  pastel: ['#F9A8D4', '#A5B4FC', '#FDE047', '#99F6E4'],
+  popart: ['#EC4899', '#06B6D4', '#FACC15', '#3B0764'],
+  wpap: ['#EF4444', '#F97316', '#22C55E', '#3B82F6'],
+  graphite: ['#18181B', '#52525B', '#A1A1AA', '#F4F4F5'],
+};
+const BG_TONES: UnifyBgTone[] = ['exterior', 'white', 'paper', 'dark'];
+
+function createInitialBrushMap(
+  focalEyes?: { x: number; y: number; r: number }[]
+): Float32Array {
+  const map = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+  if (!focalEyes || focalEyes.length === 0) return map;
+
+  for (const spot of focalEyes) {
+    const cx = spot.x * BRUSH_GRID_SIZE;
+    const cy = spot.y * BRUSH_GRID_SIZE;
+    const rad = spot.r * BRUSH_GRID_SIZE;
+    const r2 = rad * rad;
+
+    const minX = Math.max(0, Math.floor(cx - rad));
+    const maxX = Math.min(BRUSH_GRID_SIZE - 1, Math.ceil(cx + rad));
+    const minY = Math.max(0, Math.floor(cy - rad));
+    const maxY = Math.min(BRUSH_GRID_SIZE - 1, Math.ceil(cy + rad));
+
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const dx = x - cx;
+        const dy = y - cy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= r2) {
+          const falloff = 1 - Math.sqrt(d2) / rad;
+          const idx = y * BRUSH_GRID_SIZE + x;
+          map[idx] = Math.min(1, map[idx] + falloff * 0.65);
+        }
+      }
+    }
+  }
+  return map;
+}
+
+function buildCroppedWorkingCanvas(
+  img: HTMLImageElement,
+  aspect: AspectRatioOption
+): { canvas: HTMLCanvasElement; width: number; height: number; pixels: Uint8ClampedArray } {
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  const srcRatio = srcW / srcH;
+
+  const ratioMap: Record<AspectRatioOption, number> = {
+    original: srcRatio,
+    '1:1': 1,
+    '4:5': 4 / 5,
+    '3:4': 3 / 4,
+    a4: 210 / 297,
+  };
+  const targetRatio = ratioMap[aspect];
+
+  let cropW = srcW;
+  let cropH = srcH;
+  if (srcRatio > targetRatio) {
+    cropW = Math.round(srcH * targetRatio);
+  } else {
+    cropH = Math.round(srcW / targetRatio);
+  }
+  const cropX = Math.round((srcW - cropW) * 0.5);
+  const cropY = Math.round((srcH - cropH) * 0.42);
+
+  let outW: number;
+  let outH: number;
+  if (cropW >= cropH) {
+    outW = MAX_WORK_SIDE;
+    outH = Math.round(MAX_WORK_SIDE / targetRatio);
+  } else {
+    outH = MAX_WORK_SIDE;
+    outW = Math.round(MAX_WORK_SIDE * targetRatio);
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    return { canvas, width: outW, height: outH, pixels: new Uint8ClampedArray(outW * outH * 4) };
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+  const imageData = ctx.getImageData(0, 0, outW, outH);
+  return { canvas, width: outW, height: outH, pixels: imageData.data };
+}
+
+export default function App() {
+  const [locale, setLocale] = useState<Locale>(() => detectInitialLocale());
+  const t = MESSAGES[locale];
+  const s = t.studio;
+
+  // LolyLine-style Welcome Landing & Collapsible Dock state
+  const [showLanding, setShowLanding] = useState<boolean>(false);
+  const [dockExpanded, setDockExpanded] = useState<boolean>(false);
+  const [dockTab, setDockTab] = useState<DockTab>('brushes');
+  const [exportBusyKey, setExportBusyKey] = useState<string | null>(null);
+
+  // Core studio state
+  const [mode, setMode] = useState<StudioMode>('color');
+  const [params, setParams] = useState<StudioParams>(DEFAULT_PARAMS);
+  const [activeSampleId, setActiveSampleId] = useState<string>('aussie');
+  const [imageLabel, setImageLabel] = useState<string>(t.samples.aussie.name);
+
+  // Loaded HTMLImageElement & cropped working canvas
+  const [loadedImage, setLoadedImage] = useState<HTMLImageElement | null>(null);
+  const [sourceCanvas, setSourceCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [workWidth, setWorkWidth] = useState<number>(768);
+  const [workHeight, setWorkHeight] = useState<number>(960);
+  const pixelsRef = useRef<Uint8ClampedArray | null>(null);
+  const gridLabRef = useRef<LabColor[] | null>(null);
+
+  // Brush state
+  const [brushTool, setBrushTool] = useState<BrushTool>('detail');
+  const [brushPolarity, setBrushPolarity] = useState<BrushPolarity>('add');
+  const [brushSize, setBrushSize] = useState<number>(0.065);
+  const [showBrushMask, setShowBrushMask] = useState<boolean>(false);
+  const brushMapRef = useRef<Float32Array>(createInitialBrushMap(SAMPLE_PORTRAITS[0].focalEyes));
+  const bgMaskMapRef = useRef<Float32Array>(new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE));
+  const [brushMap, setBrushMap] = useState<Float32Array>(() => brushMapRef.current);
+  const [bgMaskMap, setBgMaskMap] = useState<Float32Array>(() => bgMaskMapRef.current);
+  const [brushVersion, setBrushVersion] = useState<number>(0);
+  const [undoStack, setUndoStack] = useState<{ brush: Float32Array; bgMask: Float32Array }[]>([]);
+
+  // Canvas inspection controls
+  const [showOriginal, setShowOriginal] = useState<boolean>(false);
+  const [splitCompare, setSplitCompare] = useState<boolean>(false);
+  const [splitPos, setSplitPos] = useState<number>(0.5);
+
+  // Paint by Numbers & Multi-Frame UI state
+  const [pbnShowColorRef, setPbnShowColorRef] = useState<boolean>(false);
+  const [highlightPbnIndex, setHighlightPbnIndex] = useState<number | null>(null);
+  const [frameGridId, setFrameGridId] = useState<FrameGridId>('3x1');
+  const [gutterPercent, setGutterPercent] = useState<number>(3.0);
+  const [frameFinish, setFrameFinish] = useState<FrameFinish>('oak');
+
+  // Worker computed geometry
+  const [triangles, setTriangles] = useState<TriangleData[]>([]);
+  const [pbnPalette, setPbnPalette] = useState<PaletteColorEntry[]>([]);
+  const [isComputing, setIsComputing] = useState<boolean>(false);
+
+  const workerRef = useRef<Worker | null>(null);
+  const requestIdRef = useRef<number>(0);
+  const debounceTimerRef = useRef<number | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Keyboard shortcut 'X' to toggle Add (+) / Subtract (−) mask polarity
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+      if (e.key === 'x' || e.key === 'X') {
+        setBrushPolarity((prev) => (prev === 'add' ? 'subtract' : 'add'));
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Initialize Capacitor native bridge (StatusBar, SplashScreen, Android hardware back button)
+  useEffect(() => {
+    return initPetPopNativeBridge(() => {
+      if (showLanding) {
+        setShowLanding(false);
+        return true;
+      }
+      if (dockExpanded) {
+        setDockExpanded(false);
+        return true;
+      }
+      return false;
+    });
+  }, [showLanding, dockExpanded]);
+
+  const activeGridPreset = useMemo(
+    () => FRAME_GRID_PRESETS.find((g) => g.id === frameGridId) ?? FRAME_GRID_PRESETS[2],
+    [frameGridId]
+  );
+
+  const hasManualBgUnify = useMemo(() => {
+    for (let i = 0; i < bgMaskMap.length; i++) {
+      if (bgMaskMap[i] < -0.04) return true;
+    }
+    return false;
+  }, [bgMaskMap, brushVersion]);
+
+  const unifyBgActive = params.unifyBackground || hasManualBgUnify;
+
+  const hasBrushStrokes = useMemo(() => {
+    for (let i = 0; i < brushMap.length; i++) {
+      if (Math.abs(brushMap[i]) > 0.04 || Math.abs(bgMaskMap[i]) > 0.04) return true;
+    }
+    return false;
+  }, [brushMap, bgMaskMap, brushVersion]);
+
+  // Initialize off-main-thread Web Worker once
+  useEffect(() => {
+    const worker = new Worker(new URL('./engine/lowpoly.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+
+    worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+      const data = event.data;
+      if (data.requestId !== requestIdRef.current) return;
+      setTriangles(data.triangles);
+      setPbnPalette(data.pbnPalette);
+      setIsComputing(false);
+    };
+
+    workerRef.current = worker;
+    return () => {
+      worker.terminate();
+      workerRef.current = null;
+    };
+  }, []);
+
+  const loadSamplePortrait = useCallback((sample: SamplePortrait, label: string) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      setActiveSampleId(sample.id);
+      setImageLabel(label);
+      setLoadedImage(img);
+      const initialMap = createInitialBrushMap(sample.focalEyes);
+      const emptyBg = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+      brushMapRef.current = initialMap;
+      bgMaskMapRef.current = emptyBg;
+      setBrushMap(initialMap);
+      setBgMaskMap(emptyBg);
+      setParams((prev) => ({ ...prev, unifySampleRgb: null }));
+      setUndoStack([]);
+      setBrushVersion((v) => v + 1);
+      setHighlightPbnIndex(null);
+      setShowLanding(false);
+    };
+    img.src = sample.src;
+  }, []);
+
+  useEffect(() => {
+    loadSamplePortrait(SAMPLE_PORTRAITS[0], MESSAGES[detectInitialLocale()].samples.aussie.name);
+  }, [loadSamplePortrait]);
+
+  const loadDataUrlImage = useCallback((dataUrl: string, label: string) => {
+    const img = new Image();
+    img.onload = () => {
+      setActiveSampleId('custom');
+      setImageLabel(label);
+      setLoadedImage(img);
+      const blankMap = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+      const blankBg = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+      brushMapRef.current = blankMap;
+      bgMaskMapRef.current = blankBg;
+      setBrushMap(blankMap);
+      setBgMaskMap(blankBg);
+      setParams((prev) => ({ ...prev, unifySampleRgb: null }));
+      setUndoStack([]);
+      setBrushVersion((v) => v + 1);
+      setHighlightPbnIndex(null);
+      setSplitCompare(false);
+      setShowLanding(false);
+    };
+    img.src = dataUrl;
+  }, []);
+
+  const handleFileUpload = useCallback(
+    (file: File) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+        if (!dataUrl) return;
+        loadDataUrlImage(dataUrl, file.name.replace(/\.[^/.]+$/, ''));
+      };
+      reader.readAsDataURL(file);
+    },
+    [loadDataUrlImage]
+  );
+
+  const handlePickCamera = useCallback(async () => {
+    const nativeDataUrl = await pickPhotoNativeOrNull('CAMERA');
+    if (nativeDataUrl) {
+      loadDataUrlImage(nativeDataUrl, 'Camera');
+      return;
+    }
+    cameraInputRef.current?.click();
+  }, [loadDataUrlImage]);
+
+  const handlePickGallery = useCallback(async () => {
+    const nativeDataUrl = await pickPhotoNativeOrNull('PHOTOS');
+    if (nativeDataUrl) {
+      loadDataUrlImage(nativeDataUrl, 'Gallery');
+      return;
+    }
+    galleryInputRef.current?.click();
+  }, [loadDataUrlImage]);
+
+  useEffect(() => {
+    if (!loadedImage) return;
+    const { canvas, width, height, pixels } = buildCroppedWorkingCanvas(
+      loadedImage,
+      params.aspectRatio
+    );
+    setSourceCanvas(canvas);
+    setWorkWidth(width);
+    setWorkHeight(height);
+    pixelsRef.current = pixels;
+
+    const cells = new Array<LabColor>(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+    for (let gy = 0; gy < BRUSH_GRID_SIZE; gy++) {
+      const py = Math.min(height - 1, Math.floor(((gy + 0.5) / BRUSH_GRID_SIZE) * height));
+      for (let gx = 0; gx < BRUSH_GRID_SIZE; gx++) {
+        const px = Math.min(width - 1, Math.floor(((gx + 0.5) / BRUSH_GRID_SIZE) * width));
+        const idx = (py * width + px) * 4;
+        cells[gy * BRUSH_GRID_SIZE + gx] = rgbToLab(
+          pixels[idx],
+          pixels[idx + 1],
+          pixels[idx + 2]
+        );
+      }
+    }
+    gridLabRef.current = cells;
+  }, [loadedImage, params.aspectRatio]);
+
+  useEffect(() => {
+    const worker = workerRef.current;
+    const pixels = pixelsRef.current;
+    if (!worker || !pixels || !sourceCanvas) return;
+
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+    }
+
+    setIsComputing(true);
+    debounceTimerRef.current = window.setTimeout(() => {
+      const nextId = requestIdRef.current + 1;
+      requestIdRef.current = nextId;
+
+      const req: WorkerRequest = {
+        requestId: nextId,
+        pixels,
+        width: workWidth,
+        height: workHeight,
+        brushMap: brushMapRef.current,
+        bgMaskMap: bgMaskMapRef.current,
+        brushWidth: BRUSH_GRID_SIZE,
+        brushHeight: BRUSH_GRID_SIZE,
+        params,
+        computePbn: mode === 'pbn',
+      };
+      worker.postMessage(req);
+    }, 35);
+
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, [sourceCanvas, workWidth, workHeight, params, mode, brushVersion]);
+
+  const handleBrushStrokeStart = useCallback(() => {
+    setUndoStack((prev) => [
+      ...prev.slice(-14),
+      {
+        brush: new Float32Array(brushMapRef.current),
+        bgMask: new Float32Array(bgMaskMapRef.current),
+      },
+    ]);
+  }, []);
+
+  const handleBrushPaint = useCallback(
+    (normX: number, normY: number, effectivePolarity: BrushPolarity) => {
+      if (brushTool === 'unifyBg' && effectivePolarity === 'add' && pixelsRef.current) {
+        const px = Math.max(0, Math.min(workWidth - 1, Math.floor(normX * workWidth)));
+        const py = Math.max(0, Math.min(workHeight - 1, Math.floor(normY * workHeight)));
+        const pIdx = (py * workWidth + px) * 4;
+        const p = pixelsRef.current;
+        const sampledRgb: RGB = { r: p[pIdx], g: p[pIdx + 1], b: p[pIdx + 2] };
+        setParams((prev) =>
+          prev.unifySampleRgb ? prev : { ...prev, unifySampleRgb: sampledRgb }
+        );
+      }
+
+      const cx = normX * BRUSH_GRID_SIZE;
+      const cy = normY * BRUSH_GRID_SIZE;
+      const rad = Math.max(2, brushSize * BRUSH_GRID_SIZE);
+      const r2 = rad * rad;
+
+      const minX = Math.max(0, Math.floor(cx - rad));
+      const maxX = Math.min(BRUSH_GRID_SIZE - 1, Math.ceil(cx + rad));
+      const minY = Math.max(0, Math.floor(cy - rad));
+      const maxY = Math.min(BRUSH_GRID_SIZE - 1, Math.ceil(cy + rad));
+
+      const bMap = brushMapRef.current;
+      const bgMap = bgMaskMapRef.current;
+      const gridLab = gridLabRef.current;
+
+      const centerGx = Math.max(0, Math.min(BRUSH_GRID_SIZE - 1, Math.floor(cx)));
+      const centerGy = Math.max(0, Math.min(BRUSH_GRID_SIZE - 1, Math.floor(cy)));
+      const strokeCenterLab = gridLab ? gridLab[centerGy * BRUSH_GRID_SIZE + centerGx] : null;
+
+      let modified = false;
+
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          const dx = x - cx;
+          const dy = y - cy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= r2) {
+            const falloff = 1 - Math.sqrt(d2) / rad;
+            const idx = y * BRUSH_GRID_SIZE + x;
+
+            if (brushTool === 'detail') {
+              if (effectivePolarity === 'add') {
+                const nextVal = Math.min(1, Math.max(bMap[idx], 0) + falloff * 0.48);
+                if (nextVal !== bMap[idx]) {
+                  bMap[idx] = nextVal;
+                  modified = true;
+                }
+              } else {
+                const nextVal = Math.max(0, bMap[idx] - falloff * 0.55);
+                if (nextVal !== bMap[idx]) {
+                  bMap[idx] = nextVal;
+                  modified = true;
+                }
+              }
+            } else if (brushTool === 'simplify') {
+              if (effectivePolarity === 'add') {
+                const nextVal = Math.max(-1, Math.min(bMap[idx], 0) - falloff * 0.48);
+                if (nextVal !== bMap[idx]) {
+                  bMap[idx] = nextVal;
+                  modified = true;
+                }
+              } else {
+                const nextVal = Math.min(0, bMap[idx] + falloff * 0.55);
+                if (nextVal !== bMap[idx]) {
+                  bMap[idx] = nextVal;
+                  modified = true;
+                }
+              }
+            } else if (brushTool === 'unifyBg') {
+              if (effectivePolarity === 'add') {
+                let colorAffinity = 1;
+                if (gridLab && strokeCenterLab && params.unifyBackground) {
+                  const cellLab = gridLab[idx];
+                  const distSq = labDistanceSq(cellLab, strokeCenterLab);
+                  colorAffinity = Math.max(0.28, Math.exp(-distSq / (46 * 46)));
+                }
+                const nextBg = Math.max(
+                  -1,
+                  Math.min(bgMap[idx], 0) - falloff * 0.65 * colorAffinity
+                );
+                if (nextBg !== bgMap[idx]) {
+                  bgMap[idx] = nextBg;
+                  modified = true;
+                }
+              } else {
+                const nextBg = Math.min(1, bgMap[idx] + falloff * 0.65);
+                if (nextBg !== bgMap[idx]) {
+                  bgMap[idx] = nextBg;
+                  modified = true;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (modified) {
+        setBrushMap(new Float32Array(bMap));
+        setBgMaskMap(new Float32Array(bgMap));
+        setBrushVersion((v) => v + 1);
+      }
+    },
+    [brushTool, brushPolarity, brushSize, workWidth, workHeight, params.unifyBackground]
+  );
+
+  const handleBrushStrokeEnd = useCallback(() => {
+    // Stroke completed
+  }, []);
+
+  const handleUndoBrush = useCallback(() => {
+    setUndoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      brushMapRef.current = new Float32Array(last.brush);
+      bgMaskMapRef.current = new Float32Array(last.bgMask);
+      setBrushMap(new Float32Array(last.brush));
+      setBgMaskMap(new Float32Array(last.bgMask));
+      setBrushVersion((v) => v + 1);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  const handleClearBrush = useCallback(() => {
+    setUndoStack((prev) => [
+      ...prev.slice(-14),
+      {
+        brush: new Float32Array(brushMapRef.current),
+        bgMask: new Float32Array(bgMaskMapRef.current),
+      },
+    ]);
+    const emptyBrush = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+    const emptyBg = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+    brushMapRef.current = emptyBrush;
+    bgMaskMapRef.current = emptyBg;
+    setBrushMap(emptyBrush);
+    setBgMaskMap(emptyBg);
+    setParams((prev) => ({ ...prev, unifySampleRgb: null }));
+    setBrushVersion((v) => v + 1);
+  }, []);
+
+  const handleParamsChange = useCallback((patch: Partial<StudioParams>) => {
+    setParams((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const runExport = async (key: string, fn: () => void | Promise<void>) => {
+    setExportBusyKey(key);
+    try {
+      await Promise.resolve(fn());
+    } finally {
+      window.setTimeout(() => setExportBusyKey(null), 350);
+    }
+  };
+
+  const handleExportPbnPdf = useCallback(async () => {
+    let trisToExport = triangles;
+    let paletteToExport = pbnPalette;
+    if (paletteToExport.length === 0 && triangles.length > 0) {
+      const cloned = triangles.map((tri) => ({ ...tri }));
+      const computed = quantizePaintByNumbers(cloned, params.pbnColors, params.seed);
+      trisToExport = computed.triangles;
+      paletteToExport = computed.palette;
+    }
+    downloadPaintByNumbersPdf(trisToExport, workWidth, workHeight, paletteToExport, locale);
+  }, [triangles, pbnPalette, params.pbnColors, params.seed, workWidth, workHeight, locale]);
+
+  return (
+    <div className="h-[100dvh] w-full flex flex-col lg:flex-row bg-[#0b0d13] text-[#f0f2f8] overflow-hidden select-none">
+      {/* Hidden file inputs for Gallery and Camera */}
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleFileUpload(file);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleFileUpload(file);
+          e.target.value = '';
+        }}
+      />
+
+      {/* LOLYLINE-STYLE WELCOME LANDING OVERLAY */}
+      {showLanding && (
+        <div className="fixed inset-0 z-50 bg-[#07080c]/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-md rounded-2xl bg-[#141822] border border-[#2b334b] shadow-2xl p-6 space-y-5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#5fa4f9]/15 border border-[#5fa4f9]/40 flex items-center justify-center text-[#5fa4f9] font-bold">
+                  P
+                </div>
+                <div>
+                  <h1 className="text-lg font-bold tracking-tight text-white">PetPop Studio</h1>
+                  <p className="text-[11px] text-[#9aa2b8]">
+                    Low Poly &amp; {s.modePbn} · 100% On-Device
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLanding(false)}
+                className="px-3 py-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] text-xs font-semibold text-[#f0f2f8] hover:border-[#5fa4f9] cursor-pointer"
+              >
+                {t.modal.close}
+              </button>
+            </div>
+
+            <p className="text-xs text-[#9aa2b8] leading-relaxed">{t.hero.subtitle}</p>
+
+            {/* Camera & Gallery Primary CTAs */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => void handlePickCamera()}
+                className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold shadow-md hover:bg-[#286b47] transition-colors cursor-pointer"
+              >
+                <Camera className="w-4 h-4 text-[#1fd88a]" />
+                <span>Cámara</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handlePickGallery()}
+                className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold shadow-md hover:bg-[#264a78] transition-colors cursor-pointer"
+              >
+                <Upload className="w-4 h-4 text-[#5fa4f9]" />
+                <span>{t.nav.uploadCta}</span>
+              </button>
+            </div>
+
+            {/* Demo Portraits */}
+            <div className="space-y-2 pt-2 border-t border-[#2b334b]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9aa2b8]">
+                {t.hero.trySampleLabel}
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {SAMPLE_PORTRAITS.map((sample) => {
+                  const meta = t.samples[sample.id];
+                  const active = activeSampleId === sample.id;
+                  return (
+                    <button
+                      key={sample.id}
+                      type="button"
+                      onClick={() => loadSamplePortrait(sample, meta.name)}
+                      className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#1f3b60]/50 border-[#5fa4f9]'
+                          : 'bg-[#1b2030] border-[#2b334b] hover:border-[#5fa4f9]/50'
+                      }`}
+                    >
+                      <img
+                        src={sample.src}
+                        alt={meta.name}
+                        className="w-full h-16 rounded-lg object-cover mb-1.5"
+                      />
+                      <div className="text-[11px] font-semibold text-white truncate">{meta.name}</div>
+                      <div className="text-[10px] text-[#9aa2b8] truncate">{meta.tag}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MAIN STUDIO AREA (TOP BAR + INTERACTIVE CANVAS STAGE) */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#07080c]">
+        {/* LolyLine-style Compact Dark Top Bar */}
+        <header className="h-12 px-2.5 sm:px-4 bg-[#141822] border-b border-[#2b334b] flex items-center justify-between gap-2 shrink-0 z-20">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setShowLanding(true)}
+              title="Inicio / Cambiar foto"
+              className="p-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] hover:border-[#5fa4f9] text-[#f0f2f8] cursor-pointer"
+            >
+              <Home className="w-4 h-4 text-[#5fa4f9]" />
+            </button>
+            <span className="font-bold text-sm tracking-tight text-white truncate">PetPop</span>
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-[#0e111a] border border-[#2b334b] font-mono-num text-[11px] text-[#5fa4f9]">
+              {triangles.length.toLocaleString()} Δ
+            </span>
+          </div>
+
+          {/* 3 Studio Modes */}
+          <div className="flex items-center gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+            {(['color', 'pbn', 'multiframe'] as StudioMode[]).map((mKey) => {
+              const label =
+                mKey === 'color' ? 'Color' : mKey === 'pbn' ? 'PBN' : s.modeMultiframe;
+              const active = mode === mKey;
+              return (
+                <button
+                  key={mKey}
+                  type="button"
+                  onClick={() => setMode(mKey)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]/60'
+                      : 'text-[#9aa2b8] hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right Quick Actions (Photo, Compare, Original, Locale) */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void handlePickGallery()}
+              title={s.changePhoto}
+              className="px-2 py-1.5 rounded-lg bg-[#1f3b60] border border-[#5fa4f9] text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{s.changePhoto}</span>
+            </button>
+
+            {mode !== 'multiframe' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSplitCompare((v) => !v);
+                    setShowOriginal(false);
+                  }}
+                  title={s.splitCompare}
+                  className={`p-1.5 rounded-lg border text-xs cursor-pointer ${
+                    splitCompare
+                      ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                      : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
+                  }`}
+                >
+                  <Columns2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={() => setShowOriginal(true)}
+                  onPointerUp={() => setShowOriginal(false)}
+                  onPointerLeave={() => setShowOriginal(false)}
+                  onClick={() => setShowOriginal((v) => !v)}
+                  title={s.holdOriginal}
+                  className={`p-1.5 rounded-lg border text-xs cursor-pointer ${
+                    showOriginal
+                      ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                      : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
+                  }`}
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() =>
+                setLocale((prev) => (prev === 'es' ? 'en' : prev === 'en' ? 'fr' : 'es'))
+              }
+              className="px-2 py-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] text-[10px] font-bold uppercase text-[#f0f2f8] cursor-pointer"
+            >
+              {locale}
+            </button>
+          </div>
+        </header>
+
+        {/* Interactive Canvas Stage */}
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-2 sm:p-4 overflow-y-auto relative">
+          <div className="w-full max-w-[680px] flex flex-col items-center justify-center">
+            {mode === 'multiframe' ? (
+              <FrameWallPreview
+                triangles={triangles}
+                workWidth={workWidth}
+                workHeight={workHeight}
+                grid={activeGridPreset}
+                gutterPercent={gutterPercent}
+                frameFinish={frameFinish}
+                showMesh={params.showMesh}
+              />
+            ) : (
+              <StudioCanvas
+                triangles={triangles}
+                workWidth={workWidth}
+                workHeight={workHeight}
+                sourceCanvas={sourceCanvas}
+                brushMap={brushMap}
+                bgMaskMap={bgMaskMap}
+                brushWidth={BRUSH_GRID_SIZE}
+                brushHeight={BRUSH_GRID_SIZE}
+                brushTool={brushTool}
+                brushPolarity={brushPolarity}
+                brushRadiusNorm={brushSize}
+                showBrushMask={showBrushMask}
+                mode={mode}
+                showMesh={params.showMesh}
+                pbnShowColorRef={pbnShowColorRef}
+                highlightPbnIndex={highlightPbnIndex}
+                showOriginal={showOriginal}
+                splitCompare={splitCompare}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                onBrushStrokeStart={handleBrushStrokeStart}
+                onBrushPaint={handleBrushPaint}
+                onBrushStrokeEnd={handleBrushStrokeEnd}
+                onFileDrop={handleFileUpload}
+                dropHintText={s.dropHint}
+              />
+            )}
+
+            {/* Status line */}
+            <div className="w-full mt-2 flex items-center justify-between text-[11px] text-[#9aa2b8] px-1">
+              <span>
+                {imageLabel} · {triangles.length.toLocaleString()} {s.trianglesUnit}
+              </span>
+              {isComputing && <span className="text-[#5fa4f9]">{s.recalculating}…</span>}
+            </div>
+
+            {mode === 'pbn' && pbnPalette.length > 0 && (
+              <div className="w-full mt-2">
+                <PbnPaletteBar
+                  palette={pbnPalette}
+                  highlightIndex={highlightPbnIndex}
+                  onSelectHighlight={setHighlightPbnIndex}
+                  t={s}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* LOLYLINE-STYLE DARK STUDIO DOCK (BOTTOM ON MOBILE, SIDEBAR ON DESKTOP) */}
+      <aside
+        id="studioDock"
+        className={`w-full lg:w-[385px] bg-[#141822] border-t lg:border-t-0 lg:border-l border-[#2b334b] flex flex-col shrink-0 z-30 transition-all duration-200 ${
+          dockExpanded ? 'max-h-[70dvh]' : 'max-h-[42dvh]'
+        } lg:max-h-none lg:h-full`}
+      >
+        {/* Dock Tab Bar + Expand Toggle on Mobile */}
+        <div className="flex items-center justify-between gap-1 px-2 py-1.5 bg-[#0b0d13] border-b border-[#2b334b] shrink-0">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1">
+            {(
+              [
+                { id: 'brushes', label: s.tabBrushes, icon: <Sparkles className="w-3.5 h-3.5" /> },
+                { id: 'geometry', label: s.tabGeometry, icon: <Sliders className="w-3.5 h-3.5" /> },
+                { id: 'color', label: s.tabColor, icon: <Palette className="w-3.5 h-3.5" /> },
+                { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
+                { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+              ] as { id: DockTab; label: string; icon: React.ReactNode }[]
+            ).map((tab) => {
+              const active = dockTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setDockTab(tab.id);
+                    if (tab.id === 'frames' && mode !== 'multiframe') {
+                      setMode('multiframe');
+                    }
+                  }}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white bg-[#141822] border border-transparent'
+                  }`}
+                >
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setDockExpanded((v) => !v)}
+            className="lg:hidden p-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] text-[#9aa2b8] hover:text-white cursor-pointer"
+            aria-label="Expandir o contraer panel"
+          >
+            {dockExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+          </button>
+        </div>
+
+        {/* Scrollable Dock Content */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+          {dockTab === 'brushes' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {s.tabBrushes}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowBrushMask((v) => !v)}
+                    className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                      showBrushMask
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    {s.showBrushMask}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={undoStack.length === 0}
+                    onClick={handleUndoBrush}
+                    title={s.undo}
+                    className="p-1 rounded-md bg-[#141822] border border-[#2b334b] text-[#9aa2b8] hover:text-white disabled:opacity-35 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!hasBrushStrokes}
+                    onClick={handleClearBrush}
+                    title={s.clearStrokes}
+                    className="p-1 rounded-md bg-[#141822] border border-[#2b334b] text-[#9aa2b8] hover:text-[#e05252] disabled:opacity-35 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* 3 Brush Tools */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'detail', label: s.brushDetail, icon: <Sparkles className="w-3.5 h-3.5" /> },
+                    { id: 'simplify', label: s.brushSimplify, icon: <Eraser className="w-3.5 h-3.5" /> },
+                    { id: 'unifyBg', label: s.brushUnifyBg, icon: <Layers className="w-3.5 h-3.5" /> },
+                  ] as { id: BrushTool; label: string; icon: React.ReactNode }[]
+                ).map((tool) => {
+                  const active = brushTool === tool.id;
+                  return (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      onClick={() => setBrushTool(tool.id)}
+                      className={`py-2 px-2 rounded-lg border text-[11px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                          : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                      }`}
+                    >
+                      {tool.icon}
+                      <span className="truncate">{tool.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* White (+) / Black (−) Mask Polarity Selector */}
+              <div className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-[#141822] border border-[#2b334b]">
+                <div className="text-[11px] text-[#9aa2b8]">
+                  <span>{s.brushPolarityLabel}: </span>
+                  <strong className="text-white">
+                    {brushPolarity === 'add' ? s.brushPolarityAdd : s.brushPolaritySub}
+                  </strong>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setBrushPolarity('add')}
+                    className={`w-6 h-6 rounded-full bg-white text-[#0b0d13] font-bold text-xs flex items-center justify-center cursor-pointer ${
+                      brushPolarity === 'add' ? 'ring-2 ring-[#5fa4f9]' : 'opacity-60'
+                    }`}
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBrushPolarity('subtract')}
+                    className={`w-6 h-6 rounded-full bg-[#0b0d13] text-white border border-white/40 font-bold text-xs flex items-center justify-center cursor-pointer ${
+                      brushPolarity === 'subtract' ? 'ring-2 ring-[#5fa4f9]' : 'opacity-60'
+                    }`}
+                  >
+                    −
+                  </button>
+                  <span className="text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-[#1b2030] text-[#9aa2b8]">
+                    X
+                  </span>
+                </div>
+              </div>
+
+              {/* Sliders */}
+              {brushTool === 'detail' && (
+                <div>
+                  <div className="flex justify-between text-[11px] mb-1">
+                    <span className="text-[#9aa2b8]">{s.detailTrianglesLabel}</span>
+                    <span className="font-mono-num font-semibold text-[#5fa4f9]">
+                      {params.detailIntensity}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={params.detailIntensity}
+                    onChange={(e) =>
+                      handleParamsChange({ detailIntensity: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              )}
+
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-[#9aa2b8]">{s.brushSize}</span>
+                  <span className="font-mono-num font-semibold text-white">
+                    {Math.round(brushSize * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={2}
+                  max={18}
+                  value={Math.round(brushSize * 100)}
+                  onChange={(e) => setBrushSize(Number(e.target.value) / 100)}
+                  className="loly-slider"
+                />
+              </div>
+
+              {/* Unify Zone Controls */}
+              {(brushTool === 'unifyBg' || unifyBgActive) && (
+                <div className="pt-2 border-t border-[#2b334b] space-y-2">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-[#9aa2b8]">{s.unifyStrengthLabel}</span>
+                    <span className="font-mono-num font-semibold text-[#f59f33]">
+                      {params.unifyStrength}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={params.unifyStrength}
+                    onChange={(e) =>
+                      handleParamsChange({ unifyStrength: Number(e.target.value) })
+                    }
+                    className="loly-slider loly-slider-gold"
+                  />
+                  <div className="grid grid-cols-4 gap-1 pt-1">
+                    {BG_TONES.map((tone) => (
+                      <button
+                        key={tone}
+                        type="button"
+                        onClick={() => handleParamsChange({ unifyBgTone: tone })}
+                        className={`py-1 px-1.5 rounded text-[10px] font-semibold border truncate cursor-pointer ${
+                          params.unifyBgTone === tone
+                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                        }`}
+                      >
+                        {t.unifyTones[tone]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {dockTab === 'geometry' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {s.tabGeometry}
+                </span>
+                <span className="font-mono-num text-[11px] text-[#9aa2b8]">
+                  {triangles.length} {s.trianglesUnit}
+                </span>
+              </div>
+
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-[#9aa2b8]">{s.densityLabel}</span>
+                  <span className="font-mono-num font-semibold text-white">{params.density}</span>
+                </div>
+                <input
+                  type="range"
+                  min={250}
+                  max={2200}
+                  step={25}
+                  value={params.density}
+                  onChange={(e) => handleParamsChange({ density: Number(e.target.value) })}
+                  className="loly-slider"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-[#9aa2b8]">{s.edgeLabel}</span>
+                  <span className="font-mono-num font-semibold text-white">
+                    {params.edgeSensitivity}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={params.edgeSensitivity}
+                  onChange={(e) =>
+                    handleParamsChange({ edgeSensitivity: Number(e.target.value) })
+                  }
+                  className="loly-slider"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-1">
+                  {ASPECT_OPTIONS.map((ar) => (
+                    <button
+                      key={ar}
+                      type="button"
+                      onClick={() => handleParamsChange({ aspectRatio: ar })}
+                      className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                        params.aspectRatio === ar
+                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                          : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                      }`}
+                    >
+                      {t.aspectRatios[ar]}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleParamsChange({ showMesh: !params.showMesh })}
+                  className={`px-2.5 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                    params.showMesh
+                      ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                      : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                  }`}
+                >
+                  {s.meshLabel}
+                </button>
+              </div>
+
+              {mode === 'pbn' && (
+                <div className="pt-2 border-t border-[#2b334b] flex items-center justify-between">
+                  <span className="text-[11px] text-[#9aa2b8]">{s.pbnColorsLabel}</span>
+                  <div className="flex gap-1">
+                    {([12, 16, 20] as const).map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => handleParamsChange({ pbnColors: cnt })}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-mono-num font-semibold border cursor-pointer ${
+                          params.pbnColors === cnt
+                            ? 'bg-[#5a3c14] border-[#f59f33] text-white'
+                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                        }`}
+                      >
+                        {cnt}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setPbnShowColorRef((v) => !v)}
+                      className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                        pbnShowColorRef
+                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                          : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                      }`}
+                    >
+                      {pbnShowColorRef ? s.pbnReferenceToggle : s.pbnLineArtToggle}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {dockTab === 'color' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-2.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9] block">
+                {s.paletteLabel}
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {PALETTE_ORDER.map((palId) => {
+                  const active = params.palette === palId;
+                  const swatches = PALETTE_SWATCHES[palId];
+                  return (
+                    <button
+                      key={palId}
+                      type="button"
+                      onClick={() => handleParamsChange({ palette: palId })}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#1f3b60]/70 border-[#5fa4f9] shadow-sm'
+                          : 'bg-[#141822] border-[#2b334b] hover:border-[#5fa4f9]/50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1 mb-1.5">
+                        {swatches.map((hex: string, idx: number) => (
+                          <span
+                            key={idx}
+                            className="w-3.5 h-3.5 rounded-full border border-white/20"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                      <div className="text-[11px] font-semibold text-white truncate">
+                        {t.palettes[palId]}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {dockTab === 'frames' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9] block">
+                {s.multiframeGridLabel}
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['2x1', '3x1', '2x2'] as FrameGridId[]).map((gId) => (
+                  <button
+                    key={gId}
+                    type="button"
+                    onClick={() => {
+                      setFrameGridId(gId);
+                      setMode('multiframe');
+                    }}
+                    className={`py-2 px-2 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                      frameGridId === gId
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    {t.frameGrids[gId]}
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-[#9aa2b8]">{s.gutterLabel}</span>
+                  <span className="font-mono-num font-semibold text-white">
+                    {gutterPercent.toFixed(1)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={8}
+                  step={0.5}
+                  value={gutterPercent}
+                  onChange={(e) => setGutterPercent(Number(e.target.value))}
+                  className="loly-slider"
+                />
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5">
+                {(['oak', 'black', 'white', 'frameless'] as FrameFinish[]).map((fin) => (
+                  <button
+                    key={fin}
+                    type="button"
+                    onClick={() => setFrameFinish(fin)}
+                    className={`py-1.5 px-2 rounded-lg border text-[10px] font-semibold truncate cursor-pointer ${
+                      frameFinish === fin
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    {t.frameFinishes[fin]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {dockTab === 'export' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#1fd88a] block">
+                Exportar y Compartir
+              </span>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={exportBusyKey !== null}
+                  onClick={() =>
+                    void runExport('preview', () =>
+                      downloadPreviewPng(triangles, workWidth, workHeight, mode, params.showMesh)
+                    )
+                  }
+                  className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
+                  <span className="truncate">{s.freePreviewBtn}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={exportBusyKey !== null}
+                  onClick={() =>
+                    void runExport('story', () =>
+                      downloadStoryPng(
+                        triangles,
+                        workWidth,
+                        workHeight,
+                        mode,
+                        params.showMesh,
+                        s.storySignature
+                      )
+                    )
+                  }
+                  className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                  <span className="truncate">{s.storyExportBtn}</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-1.5 pt-1">
+                <button
+                  type="button"
+                  disabled={exportBusyKey !== null}
+                  onClick={() =>
+                    void runExport('svg', () =>
+                      downloadMasterSvg(triangles, workWidth, workHeight, mode, params.showMesh)
+                    )
+                  }
+                  className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <Layers className="w-3.5 h-3.5 text-[#f59f33]" />
+                    <span>{t.modal.downloadSvg}</span>
+                  </span>
+                  <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={exportBusyKey !== null}
+                  onClick={() =>
+                    void runExport('png300', () =>
+                      downloadMasterPng300Dpi(
+                        triangles,
+                        workWidth,
+                        workHeight,
+                        mode,
+                        params.showMesh
+                      )
+                    )
+                  }
+                  className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <ImageIcon className="w-3.5 h-3.5 text-[#f59f33]" />
+                    <span>{t.modal.downloadPng300}</span>
+                  </span>
+                  <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={exportBusyKey !== null}
+                  onClick={() => void runExport('pbn', handleExportPbnPdf)}
+                  className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <FileText className="w-3.5 h-3.5 text-[#f59f33]" />
+                    <span>{t.modal.downloadPbnPdf}</span>
+                  </span>
+                  <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={exportBusyKey !== null}
+                  onClick={() =>
+                    void runExport('mf', () =>
+                      downloadMultiFramePdf(
+                        triangles,
+                        workWidth,
+                        workHeight,
+                        activeGridPreset,
+                        gutterPercent,
+                        params.showMesh,
+                        locale
+                      )
+                    )
+                  }
+                  className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
+                    <span>{t.modal.downloadMultiFramePdf}</span>
+                  </span>
+                  <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
