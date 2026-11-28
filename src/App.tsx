@@ -35,18 +35,25 @@ import {
   downloadScanlineStoryPng,
   ScanlineCanvas,
 } from './components/ScanlineCanvas';
+import {
+  downloadSilhouetteEchoPng,
+  downloadSilhouetteEchoStoryPng,
+  SilhouetteEchoCanvas,
+} from './components/SilhouetteEchoCanvas';
 import { StudioCanvas } from './components/StudioCanvas';
 import { SAMPLE_PORTRAITS, type SamplePortrait } from './data/samples';
 import {
+  downloadArtworkMultiFramePdf,
+  downloadMultiFramePdf,
   downloadMasterPng300Dpi,
   downloadMasterSvg,
-  downloadMultiFramePdf,
   downloadPaintByNumbersPdf,
   downloadPreviewPng,
   downloadStoryPng,
 } from './engine/exporters';
 import { quantizePaintByNumbers } from './engine/paintByNumbers';
 import { labDistanceSq, rgbToLab } from './engine/palettes';
+import { renderTrianglesToCanvas } from './engine/renderer';
 import {
   FRAME_GRID_PRESETS,
   type AspectRatioOption,
@@ -68,14 +75,25 @@ import {
 } from './engine/types';
 import { detectInitialLocale, MESSAGES } from './i18n/messages';
 import { initPetPopNativeBridge, pickPhotoNativeOrNull } from './lib/capacitorBridge';
-import type { ScanlineRefractionOptions } from './utils/scanlineRefractionEffect';
-import type { SilhouetteDotMosaicOptions, SilhouetteMode } from './utils/silhouetteDotMosaic';
+import {
+  renderScanlineRefractionEffect,
+  type ScanlineRefractionOptions,
+} from './utils/scanlineRefractionEffect';
+import {
+  renderSilhouetteDotMosaic,
+  type SilhouetteDotMosaicOptions,
+  type SilhouetteMode,
+} from './utils/silhouetteDotMosaic';
+import {
+  renderSilhouetteEchoEffect,
+  type SilhouetteEchoOptions,
+} from './utils/silhouetteEchoEffect';
 
 const BRUSH_GRID_SIZE = 128;
 const MAX_WORK_SIDE = 960;
 
-type PetPopMode = StudioMode | 'dots' | 'scanline';
-type DockTab = 'dots' | 'scanline' | 'brushes' | 'geometry' | 'color' | 'frames' | 'export';
+type EngineMode = 'poly' | 'dots' | 'scanline' | 'echo';
+type DockTab = 'dots' | 'scanline' | 'echo' | 'brushes' | 'geometry' | 'color' | 'frames' | 'export';
 
 const DEFAULT_PARAMS: StudioParams = {
   density: 950,
@@ -211,6 +229,119 @@ const SCANLINE_LABELS: Record<
     animateOn: 'Pause onde',
     animateOff: 'Animer onde',
     exportHd: 'Télécharger PNG HD (Scanlines)',
+    exportUltra: 'Télécharger PNG Ultra 3x',
+    reset: 'Réinitialiser',
+  },
+};
+
+const DEFAULT_ECHO_OPTIONS: Required<Omit<SilhouetteEchoOptions, 'externalMask'>> & {
+  externalMask: HTMLImageElement | null;
+} = {
+  layerCount: 13,
+  stepDistance: 21,
+  echoAngle: 176,
+  scaleSpread: 0.16,
+  silhouetteThreshold: 0.31,
+  shadowDepth: 0.65,
+  photoShading: 0.55,
+  rimGlow: 0.72,
+  grainAmount: 0.09,
+  bgTop: '#DE4B24',
+  bgBottom: '#EE7634',
+  externalMask: null,
+};
+
+const ECHO_BG_PRESETS = [
+  { top: '#DE4B24', bottom: '#EE7634', label: 'Terracota' },
+  { top: '#C92A42', bottom: '#F07B3F', label: 'Ocaso' },
+  { top: '#0F2027', bottom: '#2C5364', label: 'Abisal' },
+  { top: '#0b0d13', bottom: '#1f3b60', label: 'Noche' },
+];
+
+const ECHO_LABELS: Record<
+  Locale,
+  {
+    engineLabel: string;
+    tabLabel: string;
+    sectionTitle: string;
+    layerCount: string;
+    stepDistance: string;
+    echoAngle: string;
+    scaleSpread: string;
+    silhouetteThreshold: string;
+    shadowDepth: string;
+    photoShading: string;
+    rimGlow: string;
+    grainAmount: string;
+    bgColor: string;
+    maskLabel: string;
+    maskUpload: string;
+    maskClear: string;
+    exportHd: string;
+    exportUltra: string;
+    reset: string;
+  }
+> = {
+  es: {
+    engineLabel: 'Siluetas',
+    tabLabel: 'Siluetas',
+    sectionTitle: 'Siluetas · Cascada Eco',
+    layerCount: 'Capas de eco',
+    stepDistance: 'Separación',
+    echoAngle: 'Ángulo de eco',
+    scaleSpread: 'Expansión de escala',
+    silhouetteThreshold: 'Umbral de silueta',
+    shadowDepth: 'Profundidad sombra',
+    photoShading: 'Relieve lumínico',
+    rimGlow: 'Halo de contorno',
+    grainAmount: 'Grano analógico',
+    bgColor: 'Fondo degradado',
+    maskLabel: 'Máscara externa (opcional)',
+    maskUpload: 'Subir máscara',
+    maskClear: 'Quitar',
+    exportHd: 'Descargar PNG HD 2x (Siluetas)',
+    exportUltra: 'Descargar PNG Ultra 3x',
+    reset: 'Restablecer',
+  },
+  en: {
+    engineLabel: 'Silhouettes',
+    tabLabel: 'Silhouettes',
+    sectionTitle: 'Silhouettes · Echo Cascade',
+    layerCount: 'Echo layers',
+    stepDistance: 'Step distance',
+    echoAngle: 'Echo angle',
+    scaleSpread: 'Scale spread',
+    silhouetteThreshold: 'Silhouette threshold',
+    shadowDepth: 'Shadow depth',
+    photoShading: 'Photo shading',
+    rimGlow: 'Rim glow',
+    grainAmount: 'Analog grain',
+    bgColor: 'Gradient background',
+    maskLabel: 'External mask (optional)',
+    maskUpload: 'Upload mask',
+    maskClear: 'Clear',
+    exportHd: 'Download HD 2x PNG (Silhouettes)',
+    exportUltra: 'Download Ultra 3x PNG',
+    reset: 'Reset',
+  },
+  fr: {
+    engineLabel: 'Silhouettes',
+    tabLabel: 'Silhouettes',
+    sectionTitle: 'Silhouettes · Cascade Écho',
+    layerCount: 'Couches d’écho',
+    stepDistance: 'Espacement',
+    echoAngle: 'Angle d’écho',
+    scaleSpread: 'Expansion d’échelle',
+    silhouetteThreshold: 'Seuil silhouette',
+    shadowDepth: 'Profondeur ombre',
+    photoShading: 'Modelé lumineux',
+    rimGlow: 'Halo de contour',
+    grainAmount: 'Grain analogique',
+    bgColor: 'Fond dégradé',
+    maskLabel: 'Masque externe (optionnel)',
+    maskUpload: 'Charger masque',
+    maskClear: 'Retirer',
+    exportHd: 'Télécharger PNG HD 2x (Silhouettes)',
     exportUltra: 'Télécharger PNG Ultra 3x',
     reset: 'Réinitialiser',
   },
@@ -442,6 +573,7 @@ export default function App() {
   const s = t.studio;
   const dotText = DOT_LABELS[locale];
   const scanText = SCANLINE_LABELS[locale];
+  const echoText = ECHO_LABELS[locale];
 
   // LolyLine-style Welcome Landing & Collapsible Dock state
   const [showLanding, setShowLanding] = useState<boolean>(false);
@@ -449,15 +581,17 @@ export default function App() {
   const [dockTab, setDockTab] = useState<DockTab>('brushes');
   const [exportBusyKey, setExportBusyKey] = useState<string | null>(null);
 
-  // Core studio state (LolyLine-style multi-engine selector: Poly | Puntos | Ondas | PBN | Marcos)
-  const [petPopMode, setPetPopMode] = useState<PetPopMode>('color');
-  const mode: StudioMode =
-    petPopMode === 'dots' || petPopMode === 'scanline' ? 'color' : petPopMode;
+  // Core studio state (4 engines: Poly (Low-Poly / PBN) · Puntos · Ondas · Eco + universal Marcos)
+  const [engineMode, setEngineMode] = useState<EngineMode>('poly');
+  const [polyStyle, setPolyStyle] = useState<'color' | 'pbn'>('color');
+  const [frameView, setFrameView] = useState<boolean>(false);
+  const mode: StudioMode = polyStyle === 'pbn' ? 'pbn' : 'color';
   const [params, setParams] = useState<StudioParams>(DEFAULT_PARAMS);
   const [dotOptions, setDotOptions] = useState<typeof DEFAULT_DOT_OPTIONS>(DEFAULT_DOT_OPTIONS);
   const [scanlineOptions, setScanlineOptions] =
     useState<Required<ScanlineRefractionOptions>>(DEFAULT_SCANLINE_OPTIONS);
   const [scanlineAnimate, setScanlineAnimate] = useState<boolean>(false);
+  const [echoOptions, setEchoOptions] = useState<typeof DEFAULT_ECHO_OPTIONS>(DEFAULT_ECHO_OPTIONS);
   const [externalMaskLabel, setExternalMaskLabel] = useState<string | null>(null);
   const [activeSampleId, setActiveSampleId] = useState<string>('aussie');
   const [imageLabel, setImageLabel] = useState<string>(t.samples.aussie.name);
@@ -506,18 +640,30 @@ export default function App() {
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const maskInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleSelectEngineMode = useCallback((nextMode: PetPopMode) => {
-    setPetPopMode(nextMode);
-    if (nextMode === 'dots') {
-      setDockTab('dots');
-    } else if (nextMode === 'scanline') {
-      setDockTab('scanline');
-    } else if (nextMode === 'multiframe') {
-      setDockTab('frames');
-    } else {
-      setDockTab((prev) => (prev === 'dots' || prev === 'scanline' ? 'brushes' : prev));
-    }
+  const getPrimaryTabForEngine = useCallback((eng: EngineMode): DockTab => {
+    if (eng === 'dots') return 'dots';
+    if (eng === 'scanline') return 'scanline';
+    if (eng === 'echo') return 'echo';
+    return 'brushes';
   }, []);
+
+  const handleSelectEngineMode = useCallback(
+    (nextEngine: EngineMode) => {
+      setEngineMode(nextEngine);
+      if (!frameView) {
+        setDockTab(getPrimaryTabForEngine(nextEngine));
+      }
+    },
+    [frameView, getPrimaryTabForEngine]
+  );
+
+  const handleToggleFrameView = useCallback(() => {
+    setFrameView((prev) => {
+      const next = !prev;
+      setDockTab(next ? 'frames' : getPrimaryTabForEngine(engineMode));
+      return next;
+    });
+  }, [engineMode, getPrimaryTabForEngine]);
 
   const handleDotOptionsChange = useCallback(
     (patch: Partial<typeof DEFAULT_DOT_OPTIONS>) => {
@@ -533,6 +679,13 @@ export default function App() {
     []
   );
 
+  const handleEchoOptionsChange = useCallback(
+    (patch: Partial<typeof DEFAULT_ECHO_OPTIONS>) => {
+      setEchoOptions((prev) => ({ ...prev, ...patch }));
+    },
+    []
+  );
+
   const handleMaskUpload = useCallback((file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -541,6 +694,7 @@ export default function App() {
       const img = new Image();
       img.onload = () => {
         setDotOptions((prev) => ({ ...prev, externalMask: img }));
+        setEchoOptions((prev) => ({ ...prev, externalMask: img }));
         setExternalMaskLabel(file.name);
       };
       img.src = dataUrl;
@@ -584,6 +738,46 @@ export default function App() {
   const activeGridPreset = useMemo(
     () => FRAME_GRID_PRESETS.find((g) => g.id === frameGridId) ?? FRAME_GRID_PRESETS[2],
     [frameGridId]
+  );
+
+  const renderMasterArtwork = useCallback(
+    (masterCanvas: HTMLCanvasElement) => {
+      if (engineMode === 'dots') {
+        if (loadedImage) renderSilhouetteDotMosaic(loadedImage, masterCanvas, dotOptions);
+        return;
+      }
+      if (engineMode === 'scanline') {
+        if (loadedImage) renderScanlineRefractionEffect(loadedImage, masterCanvas, scanlineOptions, 0);
+        return;
+      }
+      if (engineMode === 'echo') {
+        if (loadedImage) renderSilhouetteEchoEffect(loadedImage, masterCanvas, echoOptions);
+        return;
+      }
+      const ctx = masterCanvas.getContext('2d');
+      if (!ctx || triangles.length === 0) return;
+      renderTrianglesToCanvas(ctx, masterCanvas.width, masterCanvas.height, {
+        triangles,
+        width: workWidth,
+        height: workHeight,
+        mode: polyStyle === 'pbn' ? 'pbn' : 'color',
+        showMesh: params.showMesh,
+        pbnShowColorRef,
+      });
+    },
+    [
+      engineMode,
+      loadedImage,
+      dotOptions,
+      scanlineOptions,
+      echoOptions,
+      triangles,
+      workWidth,
+      workHeight,
+      polyStyle,
+      params.showMesh,
+      pbnShowColorRef,
+    ]
   );
 
   const hasManualBgUnify = useMemo(() => {
@@ -1066,7 +1260,7 @@ export default function App() {
       {/* MAIN STUDIO AREA (TOP BAR + INTERACTIVE CANVAS STAGE) */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#07080c]">
         {/* LolyLine-style Compact Dark Top Bar */}
-        <header className="h-12 px-2 sm:px-4 bg-[#141822] border-b border-[#2b334b] flex items-center justify-between gap-1.5 shrink-0 z-20">
+        <header className="h-12 px-1.5 sm:px-4 bg-[#141822] border-b border-[#2b334b] flex items-center justify-between gap-1 sm:gap-1.5 shrink-0 z-20">
           <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
@@ -1080,38 +1274,34 @@ export default function App() {
               PetPop
             </span>
             <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-[#0e111a] border border-[#2b334b] font-mono-num text-[11px] text-[#5fa4f9]">
-              {petPopMode === 'dots'
+              {engineMode === 'dots'
                 ? `${dotOptions.cols}× · ${dotOptions.silhouetteMode}`
-                : petPopMode === 'scanline'
+                : engineMode === 'scanline'
                   ? `${scanlineOptions.lineCount} ln · ${scanlineOptions.reliefHeight}px`
-                  : `${triangles.length.toLocaleString()} Δ`}
+                  : engineMode === 'echo'
+                    ? `${echoOptions.layerCount}× · ${echoOptions.echoAngle}°`
+                    : `${triangles.length.toLocaleString()} Δ${polyStyle === 'pbn' ? ' · PBN' : ''}`}
             </span>
           </div>
 
-          {/* 5 Studio Models (LolyLine multi-model pattern: Poly · Puntos · Ondas · PBN · Marcos) */}
-          <div className="flex items-center gap-0.5 bg-[#0b0d13] p-0.5 sm:p-1 rounded-lg border border-[#2b334b] shrink-0">
-            {(['color', 'dots', 'scanline', 'pbn', 'multiframe'] as PetPopMode[]).map((mKey) => {
+          {/* 4 Studio Engines (Poly · Puntos · Ondas · Eco) + Universal Marcos Toggle */}
+          <div className="flex items-center gap-0.5 bg-[#0b0d13] p-0.5 sm:p-1 rounded-lg border border-[#2b334b] min-w-0 overflow-x-auto no-scrollbar">
+            {(['poly', 'dots', 'scanline', 'echo'] as EngineMode[]).map((mKey) => {
               const label =
-                mKey === 'color'
+                mKey === 'poly'
                   ? 'Poly'
                   : mKey === 'dots'
                     ? dotText.engineLabel
                     : mKey === 'scanline'
                       ? scanText.engineLabel
-                      : mKey === 'pbn'
-                        ? 'PBN'
-                        : locale === 'en'
-                          ? 'Frames'
-                          : locale === 'fr'
-                            ? 'Cadres'
-                            : 'Marcos';
-              const active = petPopMode === mKey;
+                      : echoText.engineLabel;
+              const active = engineMode === mKey;
               return (
                 <button
                   key={mKey}
                   type="button"
                   onClick={() => handleSelectEngineMode(mKey)}
-                  className={`px-1.5 sm:px-2 py-1 rounded-md text-[10px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`px-1 sm:px-2.5 py-1 rounded-md text-[9.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]/60'
                       : 'text-[#9aa2b8] hover:text-white'
@@ -1121,6 +1311,19 @@ export default function App() {
                 </button>
               );
             })}
+            <span className="w-px h-4 bg-[#2b334b] mx-0.5" />
+            <button
+              type="button"
+              onClick={handleToggleFrameView}
+              className={`flex items-center gap-0.5 sm:gap-1 px-1 sm:px-2 py-1 rounded-md text-[9.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                frameView
+                  ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                  : 'text-[#9aa2b8] hover:text-white'
+              }`}
+            >
+              <Frame className="w-3 h-3" />
+              <span>{locale === 'en' ? 'Frames' : locale === 'fr' ? 'Cadres' : 'Marcos'}</span>
+            </button>
           </div>
 
           {/* Right Quick Actions (Photo, Compare, Original, Locale) */}
@@ -1135,7 +1338,7 @@ export default function App() {
               <span className="hidden sm:inline">{s.changePhoto}</span>
             </button>
 
-            {petPopMode !== 'multiframe' && (
+            {!frameView && (
               <>
                 <button
                   type="button"
@@ -1185,7 +1388,16 @@ export default function App() {
         {/* Interactive Canvas Stage */}
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-2 sm:p-4 overflow-y-auto relative">
           <div className="w-full max-w-[680px] flex flex-col items-center justify-center">
-            {petPopMode === 'dots' ? (
+            {frameView ? (
+              <FrameWallPreview
+                renderMaster={renderMasterArtwork}
+                workWidth={workWidth}
+                workHeight={workHeight}
+                grid={activeGridPreset}
+                gutterPercent={gutterPercent}
+                frameFinish={frameFinish}
+              />
+            ) : engineMode === 'dots' ? (
               <DotMosaicCanvas
                 sourceImage={loadedImage}
                 workWidth={workWidth}
@@ -1198,7 +1410,7 @@ export default function App() {
                 onFileDrop={handleFileUpload}
                 dropHintText={s.dropHint}
               />
-            ) : petPopMode === 'scanline' ? (
+            ) : engineMode === 'scanline' ? (
               <ScanlineCanvas
                 sourceImage={loadedImage}
                 workWidth={workWidth}
@@ -1212,15 +1424,18 @@ export default function App() {
                 onFileDrop={handleFileUpload}
                 dropHintText={s.dropHint}
               />
-            ) : petPopMode === 'multiframe' ? (
-              <FrameWallPreview
-                triangles={triangles}
+            ) : engineMode === 'echo' ? (
+              <SilhouetteEchoCanvas
+                sourceImage={loadedImage}
                 workWidth={workWidth}
                 workHeight={workHeight}
-                grid={activeGridPreset}
-                gutterPercent={gutterPercent}
-                frameFinish={frameFinish}
-                showMesh={params.showMesh}
+                options={echoOptions}
+                showOriginal={showOriginal}
+                splitCompare={splitCompare}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                onFileDrop={handleFileUpload}
+                dropHintText={s.dropHint}
               />
             ) : (
               <StudioCanvas
@@ -1255,18 +1470,22 @@ export default function App() {
             {/* Status line */}
             <div className="w-full mt-2 flex items-center justify-between text-[11px] text-[#9aa2b8] px-1">
               <span>
-                {petPopMode === 'dots'
+                {engineMode === 'dots'
                   ? `${imageLabel} · ${dotOptions.cols} cols · ${dotText.modes[dotOptions.silhouetteMode].name}`
-                  : petPopMode === 'scanline'
+                  : engineMode === 'scanline'
                     ? `${imageLabel} · ${scanlineOptions.lineCount} lines · ${scanlineOptions.reliefHeight}px`
-                    : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}`}
+                    : engineMode === 'echo'
+                      ? `${imageLabel} · ${echoOptions.layerCount} layers · ${echoOptions.echoAngle}°`
+                      : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}${
+                          polyStyle === 'pbn' ? ` · PBN (${params.pbnColors})` : ''
+                        }`}
               </span>
-              {petPopMode !== 'dots' && petPopMode !== 'scanline' && isComputing && (
+              {engineMode === 'poly' && isComputing && (
                 <span className="text-[#5fa4f9]">{s.recalculating}…</span>
               )}
             </div>
 
-            {petPopMode === 'pbn' && pbnPalette.length > 0 && (
+            {engineMode === 'poly' && polyStyle === 'pbn' && !frameView && pbnPalette.length > 0 && (
               <div className="w-full mt-2">
                 <PbnPaletteBar
                   palette={pbnPalette}
@@ -1291,23 +1510,31 @@ export default function App() {
         <div className="flex items-center justify-between gap-1 px-2 py-1.5 bg-[#0b0d13] border-b border-[#2b334b] shrink-0">
           <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1">
             {(
-              petPopMode === 'dots'
+              engineMode === 'dots'
                 ? [
                     { id: 'dots', label: dotText.tabLabel, icon: <CircleDot className="w-3.5 h-3.5" /> },
+                    { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
                     { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
                   ]
-                : petPopMode === 'scanline'
+                : engineMode === 'scanline'
                   ? [
                       { id: 'scanline', label: scanText.tabLabel, icon: <Waves className="w-3.5 h-3.5" /> },
-                      { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
-                    ]
-                  : [
-                      { id: 'brushes', label: s.tabBrushes, icon: <Sparkles className="w-3.5 h-3.5" /> },
-                      { id: 'geometry', label: s.tabGeometry, icon: <Sliders className="w-3.5 h-3.5" /> },
-                      { id: 'color', label: s.tabColor, icon: <Palette className="w-3.5 h-3.5" /> },
                       { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
                       { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
                     ]
+                  : engineMode === 'echo'
+                    ? [
+                        { id: 'echo', label: echoText.tabLabel, icon: <Layers className="w-3.5 h-3.5" /> },
+                        { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
+                        { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                      ]
+                    : [
+                        { id: 'brushes', label: s.tabBrushes, icon: <Sparkles className="w-3.5 h-3.5" /> },
+                        { id: 'geometry', label: s.tabGeometry, icon: <Sliders className="w-3.5 h-3.5" /> },
+                        { id: 'color', label: s.tabColor, icon: <Palette className="w-3.5 h-3.5" /> },
+                        { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
+                        { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                      ]
             ).map((tab) => {
               const active = dockTab === tab.id;
               return (
@@ -1317,8 +1544,10 @@ export default function App() {
                   onClick={() => {
                     const nextTab = tab.id as DockTab;
                     setDockTab(nextTab);
-                    if (nextTab === 'frames' && petPopMode !== 'multiframe') {
-                      setPetPopMode('multiframe');
+                    if (nextTab === 'frames') {
+                      setFrameView(true);
+                    } else if (nextTab !== 'export') {
+                      setFrameView(false);
                     }
                   }}
                   className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
@@ -1346,6 +1575,285 @@ export default function App() {
 
         {/* Scrollable Dock Content */}
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+          {dockTab === 'echo' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {echoText.sectionTitle}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEchoOptions((prev) => ({
+                      ...DEFAULT_ECHO_OPTIONS,
+                      externalMask: prev.externalMask,
+                    }))
+                  }
+                  className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                >
+                  {echoText.reset}
+                </button>
+              </div>
+
+              {/* Layer Count + Aspect Ratio */}
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-white font-semibold">{echoText.layerCount}</span>
+                  <span className="font-mono-num font-semibold text-[#5fa4f9]">
+                    {echoOptions.layerCount}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={2}
+                  max={24}
+                  step={1}
+                  value={echoOptions.layerCount}
+                  onChange={(e) =>
+                    handleEchoOptionsChange({ layerCount: Number(e.target.value) })
+                  }
+                  className="loly-slider"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                {ASPECT_OPTIONS.map((ar) => (
+                  <button
+                    key={ar}
+                    type="button"
+                    onClick={() => handleParamsChange({ aspectRatio: ar })}
+                    className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                      params.aspectRatio === ar
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    {t.aspectRatios[ar]}
+                  </button>
+                ))}
+              </div>
+
+              {/* Step Distance & Echo Angle */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{echoText.stepDistance}</span>
+                    <span className="font-mono-num text-white">{echoOptions.stepDistance}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={4}
+                    max={45}
+                    step={1}
+                    value={echoOptions.stepDistance}
+                    onChange={(e) =>
+                      handleEchoOptionsChange({ stepDistance: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{echoText.echoAngle}</span>
+                    <span className="font-mono-num text-white">{echoOptions.echoAngle}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={360}
+                    step={1}
+                    value={echoOptions.echoAngle}
+                    onChange={(e) =>
+                      handleEchoOptionsChange({ echoAngle: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Scale Spread & Silhouette Threshold */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{echoText.scaleSpread}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(echoOptions.scaleSpread * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.4}
+                    step={0.01}
+                    value={echoOptions.scaleSpread}
+                    onChange={(e) =>
+                      handleEchoOptionsChange({ scaleSpread: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{echoText.silhouetteThreshold}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(echoOptions.silhouetteThreshold * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={0.6}
+                    step={0.01}
+                    value={echoOptions.silhouetteThreshold}
+                    onChange={(e) =>
+                      handleEchoOptionsChange({ silhouetteThreshold: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Shadow Depth & Photo Shading */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{echoText.shadowDepth}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(echoOptions.shadowDepth * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={echoOptions.shadowDepth}
+                    onChange={(e) =>
+                      handleEchoOptionsChange({ shadowDepth: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{echoText.photoShading}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(echoOptions.photoShading * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={echoOptions.photoShading}
+                    onChange={(e) =>
+                      handleEchoOptionsChange({ photoShading: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Rim Glow & Grain Amount */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{echoText.rimGlow}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(echoOptions.rimGlow * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={echoOptions.rimGlow}
+                    onChange={(e) =>
+                      handleEchoOptionsChange({ rimGlow: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{echoText.grainAmount}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(echoOptions.grainAmount * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.25}
+                    step={0.01}
+                    value={echoOptions.grainAmount}
+                    onChange={(e) =>
+                      handleEchoOptionsChange({ grainAmount: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Background Gradient & Optional Mask */}
+              <div className="pt-2 border-t border-[#2b334b] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] text-[#9aa2b8]">{echoText.bgColor}</span>
+                  <div className="flex items-center gap-1.5">
+                    {ECHO_BG_PRESETS.map((bg) => (
+                      <button
+                        key={bg.top}
+                        type="button"
+                        onClick={() =>
+                          handleEchoOptionsChange({ bgTop: bg.top, bgBottom: bg.bottom })
+                        }
+                        title={bg.label}
+                        className={`w-5 h-5 rounded-full border cursor-pointer ${
+                          echoOptions.bgTop === bg.top && echoOptions.bgBottom === bg.bottom
+                            ? 'ring-2 ring-[#5fa4f9] border-white'
+                            : 'border-[#2b334b]'
+                        }`}
+                        style={{
+                          background: `linear-gradient(135deg, ${bg.top}, ${bg.bottom})`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] text-[#9aa2b8] truncate">
+                    {externalMaskLabel ? `Mask: ${externalMaskLabel}` : echoText.maskLabel}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => maskInputRef.current?.click()}
+                      className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] hover:border-[#5fa4f9] text-[10px] font-semibold text-white cursor-pointer"
+                    >
+                      {echoText.maskUpload}
+                    </button>
+                    {echoOptions.externalMask && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleDotOptionsChange({ externalMask: null });
+                          handleEchoOptionsChange({ externalMask: null });
+                          setExternalMaskLabel(null);
+                        }}
+                        className="px-2 py-1 rounded-md bg-[#4a2328] border border-[#e05252] text-[10px] font-semibold text-white cursor-pointer"
+                      >
+                        {echoText.maskClear}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {dockTab === 'scanline' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -2193,38 +2701,70 @@ export default function App() {
                 </button>
               </div>
 
-              {mode === 'pbn' && (
-                <div className="pt-2 border-t border-[#2b334b] flex items-center justify-between">
-                  <span className="text-[11px] text-[#9aa2b8]">{s.pbnColorsLabel}</span>
-                  <div className="flex gap-1">
-                    {([12, 16, 20] as const).map((cnt) => (
-                      <button
-                        key={cnt}
-                        type="button"
-                        onClick={() => handleParamsChange({ pbnColors: cnt })}
-                        className={`px-2.5 py-1 rounded-md text-[11px] font-mono-num font-semibold border cursor-pointer ${
-                          params.pbnColors === cnt
-                            ? 'bg-[#5a3c14] border-[#f59f33] text-white'
-                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
-                        }`}
-                      >
-                        {cnt}
-                      </button>
-                    ))}
+              <div className="pt-2 border-t border-[#2b334b] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[#9aa2b8]">
+                    {locale === 'en' ? 'Poly Style' : locale === 'fr' ? 'Style Poly' : 'Estilo Poly'}
+                  </span>
+                  <div className="grid grid-cols-2 gap-1 bg-[#0b0d13] p-0.5 rounded-lg border border-[#2b334b]">
                     <button
                       type="button"
-                      onClick={() => setPbnShowColorRef((v) => !v)}
-                      className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
-                        pbnShowColorRef
-                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                          : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                      onClick={() => setPolyStyle('color')}
+                      className={`px-2.5 py-1 rounded-md text-[10px] font-semibold cursor-pointer ${
+                        polyStyle === 'color'
+                          ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                          : 'text-[#9aa2b8] hover:text-white'
                       }`}
                     >
-                      {pbnShowColorRef ? s.pbnReferenceToggle : s.pbnLineArtToggle}
+                      Low-Poly
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPolyStyle('pbn')}
+                      className={`px-2.5 py-1 rounded-md text-[10px] font-semibold cursor-pointer ${
+                        polyStyle === 'pbn'
+                          ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                          : 'text-[#9aa2b8] hover:text-white'
+                      }`}
+                    >
+                      {s.modePbn}
                     </button>
                   </div>
                 </div>
-              )}
+
+                {mode === 'pbn' && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-[#9aa2b8]">{s.pbnColorsLabel}</span>
+                    <div className="flex gap-1">
+                      {([12, 16, 20] as const).map((cnt) => (
+                        <button
+                          key={cnt}
+                          type="button"
+                          onClick={() => handleParamsChange({ pbnColors: cnt })}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-mono-num font-semibold border cursor-pointer ${
+                            params.pbnColors === cnt
+                              ? 'bg-[#5a3c14] border-[#f59f33] text-white'
+                              : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                          }`}
+                        >
+                          {cnt}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setPbnShowColorRef((v) => !v)}
+                        className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                          pbnShowColorRef
+                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                        }`}
+                      >
+                        {pbnShowColorRef ? s.pbnReferenceToggle : s.pbnLineArtToggle}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -2305,7 +2845,7 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setFrameGridId(gId);
-                      setPetPopMode('multiframe');
+                      setFrameView(true);
                     }}
                     className={`py-2 px-2 rounded-lg border text-[11px] font-semibold cursor-pointer ${
                       frameGridId === gId
@@ -2361,7 +2901,7 @@ export default function App() {
                 Exportar y Compartir
               </span>
 
-              {petPopMode === 'dots' ? (
+              {engineMode === 'dots' ? (
                 <div className="space-y-2">
                   <div className="grid grid-cols-1 gap-2">
                     <button
@@ -2423,9 +2963,125 @@ export default function App() {
                       </span>
                       <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
                     </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('dots-mf', () =>
+                          downloadArtworkMultiFramePdf(
+                            renderMasterArtwork,
+                            workWidth,
+                            workHeight,
+                            activeGridPreset,
+                            gutterPercent,
+                            locale,
+                            'petpop-dots'
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                    </button>
                   </div>
                 </div>
-              ) : petPopMode === 'scanline' ? (
+              ) : engineMode === 'echo' ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('echo-hd', () =>
+                          downloadSilhouetteEchoPng(loadedImage, workWidth, workHeight, echoOptions, 2)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
+                        <span>{echoText.exportHd}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('echo-ultra', () =>
+                          downloadSilhouetteEchoPng(loadedImage, workWidth, workHeight, echoOptions, 3)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Layers className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{echoText.exportUltra}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#f59f33]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('echo-story', () =>
+                          downloadSilhouetteEchoStoryPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            echoOptions,
+                            s.storySignature
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                        <span>{s.storyExportBtn}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('echo-mf', () =>
+                          downloadArtworkMultiFramePdf(
+                            renderMasterArtwork,
+                            workWidth,
+                            workHeight,
+                            activeGridPreset,
+                            gutterPercent,
+                            locale,
+                            'petpop-echo'
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                    </button>
+                  </div>
+                </div>
+              ) : engineMode === 'scanline' ? (
                 <div className="space-y-2">
                   <div className="grid grid-cols-1 gap-2">
                     <button
@@ -2486,6 +3142,32 @@ export default function App() {
                         <span>{s.storyExportBtn}</span>
                       </span>
                       <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('scanline-mf', () =>
+                          downloadArtworkMultiFramePdf(
+                            renderMasterArtwork,
+                            workWidth,
+                            workHeight,
+                            activeGridPreset,
+                            gutterPercent,
+                            locale,
+                            'petpop-scanline'
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
                     </button>
                   </div>
                 </div>
@@ -2587,14 +3269,14 @@ export default function App() {
                       disabled={exportBusyKey !== null}
                       onClick={() =>
                         void runExport('mf', () =>
-                          downloadMultiFramePdf(
-                            triangles,
+                          downloadArtworkMultiFramePdf(
+                            renderMasterArtwork,
                             workWidth,
                             workHeight,
                             activeGridPreset,
                             gutterPercent,
-                            params.showMesh,
-                            locale
+                            locale,
+                            'petpop-poly'
                           )
                         )
                       }

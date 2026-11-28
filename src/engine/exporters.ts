@@ -565,14 +565,14 @@ export function downloadPaintByNumbersPdf(
  * Pages 2..N: One high-res cropped page per frame with gutter compensation,
  * outer crop marks, and Row/Column margin indices.
  */
-export function downloadMultiFramePdf(
-  triangles: TriangleData[],
+export function downloadArtworkMultiFramePdf(
+  renderMaster: (masterCanvas: HTMLCanvasElement) => void,
   width: number,
   height: number,
   grid: FrameGridPreset,
   gutterPercent: number,
-  showMesh: boolean,
-  locale: Locale
+  locale: Locale,
+  filenamePrefix = 'petpop'
 ): void {
   const copy = PDF_COPY[locale];
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -584,16 +584,7 @@ export function downloadMultiFramePdf(
   const masterCanvas = document.createElement('canvas');
   masterCanvas.width = masterW;
   masterCanvas.height = masterH;
-  const masterCtx = masterCanvas.getContext('2d');
-  if (!masterCtx) return;
-
-  renderTrianglesToCanvas(masterCtx, masterW, masterH, {
-    triangles,
-    width,
-    height,
-    mode: 'color',
-    showMesh,
-  });
+  renderMaster(masterCanvas);
 
   // Compute physical gutter compensation in master pixel space
   const gutterPx = Math.round(Math.min(masterW, masterH) * (gutterPercent / 100));
@@ -708,5 +699,35 @@ export function downloadMultiFramePdf(
     doc.text(copy.mfTileFooter, tpW / 2, tpH - 7, { align: 'center' });
   });
 
-  doc.save(`polypet-multiframe-${grid.id}.pdf`);
+  doc.save(`${filenamePrefix}-multiframe-${grid.id}.pdf`);
+}
+
+export function downloadMultiFramePdf(
+  triangles: TriangleData[],
+  width: number,
+  height: number,
+  grid: FrameGridPreset,
+  gutterPercent: number,
+  showMesh: boolean,
+  locale: Locale
+): void {
+  downloadArtworkMultiFramePdf(
+    (masterCanvas) => {
+      const masterCtx = masterCanvas.getContext('2d');
+      if (!masterCtx) return;
+      renderTrianglesToCanvas(masterCtx, masterCanvas.width, masterCanvas.height, {
+        triangles,
+        width,
+        height,
+        mode: 'color',
+        showMesh,
+      });
+    },
+    width,
+    height,
+    grid,
+    gutterPercent,
+    locale,
+    'polypet'
+  );
 }

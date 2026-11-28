@@ -1,15 +1,13 @@
 import React, { useEffect, useRef } from 'react';
-import { renderTrianglesToCanvas } from '../engine/renderer';
-import type { FrameFinish, FrameGridPreset, TriangleData } from '../engine/types';
+import type { FrameFinish, FrameGridPreset } from '../engine/types';
 
 interface FrameWallPreviewProps {
-  triangles: TriangleData[];
+  renderMaster: (masterCanvas: HTMLCanvasElement) => void;
   workWidth: number;
   workHeight: number;
   grid: FrameGridPreset;
   gutterPercent: number;
   frameFinish: FrameFinish;
-  showMesh: boolean;
 }
 
 const FRAME_STYLES: Record<
@@ -39,18 +37,17 @@ const FRAME_STYLES: Record<
 };
 
 export const FrameWallPreview: React.FC<FrameWallPreviewProps> = ({
-  triangles,
+  renderMaster,
   workWidth,
   workHeight,
   grid,
   gutterPercent,
   frameFinish,
-  showMesh,
 }) => {
   const tileCanvasRefs = useRef<(HTMLCanvasElement | null)[]>([]);
 
   useEffect(() => {
-    if (workWidth <= 0 || workHeight <= 0 || triangles.length === 0) return;
+    if (workWidth <= 0 || workHeight <= 0) return;
 
     // Render full source artwork once to an offscreen canvas, then slice with gutter compensation
     const masterScale = Math.min(1, 1100 / Math.max(workWidth, workHeight));
@@ -60,16 +57,7 @@ export const FrameWallPreview: React.FC<FrameWallPreviewProps> = ({
     const masterCanvas = document.createElement('canvas');
     masterCanvas.width = masterW;
     masterCanvas.height = masterH;
-    const masterCtx = masterCanvas.getContext('2d');
-    if (!masterCtx) return;
-
-    renderTrianglesToCanvas(masterCtx, masterW, masterH, {
-      triangles,
-      width: workWidth,
-      height: workHeight,
-      mode: 'color',
-      showMesh,
-    });
+    renderMaster(masterCanvas);
 
     const gutterPx = Math.min(masterW, masterH) * (gutterPercent / 100);
     const tileSrcW = (masterW - gutterPx * (grid.cols - 1)) / grid.cols;
@@ -96,7 +84,7 @@ export const FrameWallPreview: React.FC<FrameWallPreviewProps> = ({
         tCtx.drawImage(masterCanvas, sx, sy, tileSrcW, tileSrcH, 0, 0, outW, outH);
       }
     }
-  }, [triangles, workWidth, workHeight, grid, gutterPercent, showMesh]);
+  }, [renderMaster, workWidth, workHeight, grid, gutterPercent]);
 
   const finish = FRAME_STYLES[frameFinish];
   const aspect = workWidth > 0 && workHeight > 0 ? workWidth / workHeight : 0.75;
