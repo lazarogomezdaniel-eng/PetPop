@@ -237,15 +237,16 @@ const SCANLINE_LABELS: Record<
 const DEFAULT_ECHO_OPTIONS: Required<Omit<SilhouetteEchoOptions, 'externalMask'>> & {
   externalMask: HTMLImageElement | null;
 } = {
-  layerCount: 13,
-  stepDistance: 21,
+  layerCount: 18,
+  stepDistance: 13,
   echoAngle: 176,
-  scaleSpread: 0.16,
-  silhouetteThreshold: 0.31,
+  scaleSpread: -0.13,
+  silhouetteThreshold: 0.18,
   shadowDepth: 0.65,
   photoShading: 0.55,
   rimGlow: 0.72,
   grainAmount: 0.09,
+  frontPhotoMix: 0.78,
   bgTop: '#DE4B24',
   bgBottom: '#EE7634',
   externalMask: null,
@@ -273,6 +274,7 @@ const ECHO_LABELS: Record<
     photoShading: string;
     rimGlow: string;
     grainAmount: string;
+    frontPhotoMix: string;
     bgColor: string;
     maskLabel: string;
     maskUpload: string;
@@ -295,6 +297,7 @@ const ECHO_LABELS: Record<
     photoShading: 'Relieve lumínico',
     rimGlow: 'Halo de contorno',
     grainAmount: 'Grano analógico',
+    frontPhotoMix: 'Silueta original',
     bgColor: 'Fondo degradado',
     maskLabel: 'Máscara externa (opcional)',
     maskUpload: 'Subir máscara',
@@ -316,6 +319,7 @@ const ECHO_LABELS: Record<
     photoShading: 'Photo shading',
     rimGlow: 'Rim glow',
     grainAmount: 'Analog grain',
+    frontPhotoMix: 'Original subject',
     bgColor: 'Gradient background',
     maskLabel: 'External mask (optional)',
     maskUpload: 'Upload mask',
@@ -337,6 +341,7 @@ const ECHO_LABELS: Record<
     photoShading: 'Modelé lumineux',
     rimGlow: 'Halo de contour',
     grainAmount: 'Grain analogique',
+    frontPhotoMix: 'Sujet original',
     bgColor: 'Fond dégradé',
     maskLabel: 'Masque externe (optionnel)',
     maskUpload: 'Charger masque',
@@ -1616,6 +1621,26 @@ export default function App() {
                 />
               </div>
 
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-white font-semibold">{echoText.frontPhotoMix}</span>
+                  <span className="font-mono-num font-semibold text-[#1fd88a]">
+                    {Math.round(echoOptions.frontPhotoMix * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={echoOptions.frontPhotoMix}
+                  onChange={(e) =>
+                    handleEchoOptionsChange({ frontPhotoMix: Number(e.target.value) })
+                  }
+                  className="loly-slider"
+                />
+              </div>
+
               <div className="flex flex-wrap items-center gap-1">
                 {ASPECT_OPTIONS.map((ar) => (
                   <button
@@ -1682,8 +1707,8 @@ export default function App() {
                   </div>
                   <input
                     type="range"
-                    min={0}
-                    max={0.4}
+                    min={-0.35}
+                    max={0.35}
                     step={0.01}
                     value={echoOptions.scaleSpread}
                     onChange={(e) =>
@@ -1701,8 +1726,8 @@ export default function App() {
                   </div>
                   <input
                     type="range"
-                    min={0.1}
-                    max={0.6}
+                    min={0.08}
+                    max={0.55}
                     step={0.01}
                     value={echoOptions.silhouetteThreshold}
                     onChange={(e) =>
