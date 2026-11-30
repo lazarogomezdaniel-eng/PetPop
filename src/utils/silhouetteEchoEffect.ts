@@ -69,261 +69,34 @@ function sampleStrataColor(t: number): [number, number, number] {
   return PALETTE_STOPS[PALETTE_STOPS.length - 1].rgb;
 }
 
-/**
- * Extrae una silueta limpia del sujeto principal mediante flood-fill geodésico desde los bordes
- * con barrera de gradiente + cierre morfológico + selección del componente principal centrado.
- * Evita agujeros internos (p. ej. pelaje blanco sobre fondo claro) y recorta objetos laterales.
- */
-function extractSubjectMask(
+function sampleRegionAvg(
   data: Uint8ClampedArray,
   w: number,
   h: number,
-  silhouetteThreshold: number
-): Float32Array {
-  const total = w * h;
-  const rawMask = new Float32Array(total);
-
-  // 1. Calcular mapa de bordes locales (gradiente de color) para frenar fugas hacia el sujeto
-  const grad = new Float32Array(total);
-  for (let y = 1; y < h - 1; y++) {
-    const row = y * w;
-    for (let x = 1; x < w - 1; x++) {
-      const p = row + x;
-      const l = (p - 1) * 4;
-      const r = (p + 1) * 4;
-      const u = (p - w) * 4;
-      const d = (p + w) * 4;
-      const gx = colorDistance(
-        data[l] / 255,
-        data[l + 1] / 255,
-        data[l + 2] / 255,
-        data[r] / 255,
-        data[r + 1] / 255,
-        data[r + 2] / 255
-      );
-      const gy = colorDistance(
-        data[u] / 255,
-        data[u + 1] / 255,
-        data[u + 2] / 255,
-        data[d] / 255,
-        data[d + 1] / 255,
-        data[d + 2] / 255
-      );
-      grad[p] = Math.hypot(gx, gy);
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+): [number, number, number] {
+  let sr = 0;
+  let sg = 0;
+  let sb = 0;
+  let n = 0;
+  const xa = Math.max(0, Math.min(w - 1, Math.floor(x0)));
+  const xb = Math.max(xa + 1, Math.min(w, Math.ceil(x1)));
+  const ya = Math.max(0, Math.min(h - 1, Math.floor(y0)));
+  const yb = Math.max(ya + 1, Math.min(h, Math.ceil(y1)));
+  for (let y = ya; y < yb; y++) {
+    for (let x = xa; x < xb; x++) {
+      const idx = (y * w + x) * 4;
+      sr += data[idx];
+      sg += data[idx + 1];
+      sb += data[idx + 2];
+      n++;
     }
   }
-
-  // 2. Estimar color dominante del fondo en el perímetro superior/lateral (mediana robusta)
-  const borderPixels: { p: number; r: number; g: number; b: number; l: number }[] = [];
-  for (let x = 0; x < w; x += 2) {
-    const idx = x * 4;
-    const r = data[idx] / 255, g = data[idx + 1] / 255, b = data[idx + 2] / 255;
-    borderPixels.push({ p: x, r, g, b, l: 0.299 * r + 0.587 * g + 0.114 * b });
-  }
-  const sideSampleH = Math.round(h * 0.65);
-  for (let y = 2; y < sideSampleH; y += 2) {
-    for (const x of [0, w - 1]) {
-      const p = y * w + x;
-      const idx = p * 4;
-      const r = data[idx] / 255, g = data[idx + 1] / 255, b = data[idx + 2] / 255;
-      borderPixels.push({ p, r, g, b, l: 0.299 * r + 0.587 * g + 0.114 * b });
-    }
-  }
-  borderPixels.sort((a, b) => a.l - b.l);
-  const med = borderPixels[Math.floor(borderPixels.length * 0.5)] ?? { r: 0.5, g: 0.5, b: 0.5 };
-  const domBgR = med.r;
-  const domBgG = med.g;
-  const domBgB = med.b;
-
-  // Flood-fill de fondo desde los bordes exteriores SIN deriva de color (seed fijo)
-  const bgVisited = new Uint8Array(total);
-  const seedR = new Float32Array(total);
-  const seedG = new Float32Array(total);
-  const seedB = new Float32Array(total);
-  const q = new Int32Array(total);
-  let head = 0;
-  let tail = 0;
-
-  const borderAcceptDist = Math.max(0.16, silhouetteThreshold * 1.45);
-  const enqueueBorder = (p: number) => {
-    if (bgVisited[p]) return;
-    const idx = p * 4;
-    const r = data[idx] / 255;
-    const g = data[idx + 1] / 255;
-    const b = data[idx + 2] / 255;
-    // Solo sembrar píxeles de borde compatibles con el fondo (evita sembrar pelaje que toque el borde)
-    if (colorDistance(r, g, b, domBgR, domBgG, domBgB) > borderAcceptDist) return;
-    bgVisited[p] = 1;
-    seedR[p] = r;
-    seedG[p] = g;
-    seedB[p] = b;
-    q[tail++] = p;
-  };
-
-  for (let x = 0; x < w; x++) enqueueBorder(x);
-  const sideMaxY = Math.round(h * 0.85);
-  for (let y = 0; y < sideMaxY; y++) {
-    enqueueBorder(y * w);
-    enqueueBorder(y * w + (w - 1));
-  }
-
-  // Si casi ningún borde coincidió (fondo muy heterogéneo), sembrar las 2 esquinas superiores
-  if (tail < 10) {
-    for (const p of [0, w - 1]) {
-      if (!bgVisited[p]) {
-        const idx = p * 4;
-        bgVisited[p] = 1;
-        seedR[p] = data[idx] / 255;
-        seedG[p] = data[idx + 1] / 255;
-        seedB[p] = data[idx + 2] / 255;
-        q[tail++] = p;
-      }
-    }
-  }
-
-  const maxSeedDist = Math.max(0.06, silhouetteThreshold * 1.05);
-  const maxDomDist = Math.max(0.12, silhouetteThreshold * 1.35);
-  const maxStepDist = Math.max(0.04, silhouetteThreshold * 0.48);
-  const maxGradBarrier = Math.max(0.09, silhouetteThreshold * 0.85);
-
-  while (head < tail) {
-    const cur = q[head++];
-    const cy = Math.floor(cur / w);
-    const cx = cur - cy * w;
-    const cIdx = cur * 4;
-    const cr = data[cIdx] / 255;
-    const cg = data[cIdx + 1] / 255;
-    const cb = data[cIdx + 2] / 255;
-    const sr = seedR[cur];
-    const sg = seedG[cur];
-    const sb = seedB[cur];
-
-    // Protección del núcleo central (rostro/cuerpo de la mascota)
-    const nx = (cx / w - 0.5) * 2;
-    const ny = (cy / h - 0.52) * 2;
-    const centerDist = Math.hypot(nx * 1.1, ny * 0.9);
-    const centerFactor = centerDist < 0.58 ? 0.55 : 1.0;
-
-    const tryNeighbor = (nxt: number) => {
-      if (bgVisited[nxt]) return;
-      if (grad[nxt] > maxGradBarrier * centerFactor) return;
-      const nIdx = nxt * 4;
-      const nr = data[nIdx] / 255;
-      const ng = data[nIdx + 1] / 255;
-      const nb = data[nIdx + 2] / 255;
-
-      if (colorDistance(nr, ng, nb, sr, sg, sb) > maxSeedDist * centerFactor) return;
-      if (colorDistance(nr, ng, nb, domBgR, domBgG, domBgB) > maxDomDist) return;
-      if (colorDistance(nr, ng, nb, cr, cg, cb) > maxStepDist * centerFactor) return;
-
-      bgVisited[nxt] = 1;
-      // Mantener fijo el color semilla original del borde (cero deriva hacia el sujeto)
-      seedR[nxt] = sr;
-      seedG[nxt] = sg;
-      seedB[nxt] = sb;
-      q[tail++] = nxt;
-    };
-
-    if (cx > 0) tryNeighbor(cur - 1);
-    if (cx < w - 1) tryNeighbor(cur + 1);
-    if (cy > 0) tryNeighbor(cur - w);
-    if (cy < h - 1) tryNeighbor(cur + w);
-  }
-
-  // 3. Construir máscara binaria inicial del sujeto (todo lo no visitado como fondo)
-  const fgBin = new Uint8Array(total);
-  for (let i = 0; i < total; i++) {
-    fgBin[i] = bgVisited[i] ? 0 : 1;
-  }
-
-  // 4. Quedarse solo con el componente conectado principal más cercano al centro
-  //    (elimina columnas, muebles o esquinas aisladas en el fondo)
-  const compId = new Int32Array(total);
-  let bestComp = 0;
-  let bestScore = -1;
-  let nextComp = 1;
-
-  for (let i = 0; i < total; i++) {
-    if (!fgBin[i] || compId[i] !== 0) continue;
-    const cid = nextComp++;
-    let cHead = 0;
-    let cTail = 0;
-    compId[i] = cid;
-    q[cTail++] = i;
-    let area = 0;
-    let centerHits = 0;
-
-    while (cHead < cTail) {
-      const cur = q[cHead++];
-      area++;
-      const cy = Math.floor(cur / w);
-      const cx = cur - cy * w;
-      if (cx > w * 0.25 && cx < w * 0.75 && cy > h * 0.2 && cy < h * 0.85) {
-        centerHits++;
-      }
-      if (cx > 0 && fgBin[cur - 1] && !compId[cur - 1]) {
-        compId[cur - 1] = cid;
-        q[cTail++] = cur - 1;
-      }
-      if (cx < w - 1 && fgBin[cur + 1] && !compId[cur + 1]) {
-        compId[cur + 1] = cid;
-        q[cTail++] = cur + 1;
-      }
-      if (cy > 0 && fgBin[cur - w] && !compId[cur - w]) {
-        compId[cur - w] = cid;
-        q[cTail++] = cur - w;
-      }
-      if (cy < h - 1 && fgBin[cur + w] && !compId[cur + w]) {
-        compId[cur + w] = cid;
-        q[cTail++] = cur + w;
-      }
-    }
-
-    const score = centerHits * 3 + area;
-    if (score > bestScore) {
-      bestScore = score;
-      bestComp = cid;
-    }
-  }
-
-  const mainFg = new Uint8Array(total);
-  for (let i = 0; i < total; i++) {
-    mainFg[i] = compId[i] === bestComp ? 1 : 0;
-  }
-
-  // 5. Rellenar cualquier agujero interno dentro del sujeto principal (flood-fill desde bordes sobre !mainFg)
-  const extBg = new Uint8Array(total);
-  head = 0;
-  tail = 0;
-  const seedExt = (p: number) => {
-    if (!mainFg[p] && !extBg[p]) {
-      extBg[p] = 1;
-      q[tail++] = p;
-    }
-  };
-  for (let x = 0; x < w; x++) {
-    seedExt(x);
-    seedExt((h - 1) * w + x);
-  }
-  for (let y = 0; y < h; y++) {
-    seedExt(y * w);
-    seedExt(y * w + (w - 1));
-  }
-  while (head < tail) {
-    const cur = q[head++];
-    const cy = Math.floor(cur / w);
-    const cx = cur - cy * w;
-    if (cx > 0) seedExt(cur - 1);
-    if (cx < w - 1) seedExt(cur + 1);
-    if (cy > 0) seedExt(cur - w);
-    if (cy < h - 1) seedExt(cur + w);
-  }
-
-  for (let i = 0; i < total; i++) {
-    rawMask[i] = extBg[i] ? 0 : 1;
-  }
-
-  return rawMask;
+  if (!n) return [0.5, 0.5, 0.5];
+  return [sr / (n * 255), sg / (n * 255), sb / (n * 255)];
 }
 
 /**
@@ -377,7 +150,7 @@ export function renderSilhouetteEchoEffect(
   const data = oCtx.getImageData(0, 0, w, h).data;
 
   const luma = new Float32Array(total);
-  let rawMask: Float32Array = new Float32Array(total);
+  const rawMask = new Float32Array(total);
   for (let i = 0; i < total; i++) {
     luma[i] = (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]) / 255;
   }
@@ -409,7 +182,77 @@ export function renderSilhouetteEchoEffect(
     if (transparent > total / 64) {
       for (let i = 0; i < total; i++) rawMask[i] = smoothstep(0.15, 0.72, data[i * 4 + 3] / 255);
     } else {
-      rawMask = extractSubjectMask(data, w, h, silhouetteThreshold);
+      const patch = Math.max(4, Math.round(w * 0.05));
+      const bgTL = sampleRegionAvg(data, w, h, 0, 0, patch, patch);
+      const bgTC = sampleRegionAvg(data, w, h, w * 0.42, 0, w * 0.58, patch);
+      const bgTR = sampleRegionAvg(data, w, h, w - patch, 0, w, patch);
+      const bgML = sampleRegionAvg(data, w, h, 0, h * 0.25, patch, h * 0.45);
+      const bgMR = sampleRegionAvg(data, w, h, w - patch, h * 0.25, w, h * 0.45);
+      const bgSwatches: [number, number, number][] = [bgTL, bgTC, bgTR, bgML, bgMR];
+
+      const bgCand = new Uint8Array(total);
+      const edgeBand = 0.055;
+      for (let y = 0; y < h; y++) {
+        const fy = y / Math.max(1, h - 1);
+        const sampleY = Math.min(y, Math.round(h * 0.55));
+        const l0 = sampleY * w * 4;
+        const r0 = (sampleY * w + w - 1) * 4;
+        for (let x = 0; x < w; x++) {
+          const fx = x / Math.max(1, w - 1);
+          const t0 = x * 4;
+          const tw = (1 - fy) * 0.42;
+          const bgR = ((data[l0] * (1 - fx) + data[r0] * fx) * (1 - tw) + data[t0] * tw) / 255;
+          const bgG =
+            ((data[l0 + 1] * (1 - fx) + data[r0 + 1] * fx) * (1 - tw) + data[t0 + 1] * tw) / 255;
+          const bgB =
+            ((data[l0 + 2] * (1 - fx) + data[r0 + 2] * fx) * (1 - tw) + data[t0 + 2] * tw) / 255;
+
+          const p = y * w + x;
+          const idx = p * 4;
+          const pr = data[idx] / 255;
+          const pg = data[idx + 1] / 255;
+          const pb = data[idx + 2] / 255;
+
+          let d = colorDistance(pr, pg, pb, bgR, bgG, bgB);
+          for (let s = 0; s < bgSwatches.length; s++) {
+            const sw = bgSwatches[s];
+            const ds = colorDistance(pr, pg, pb, sw[0], sw[1], sw[2]) * 1.12;
+            if (ds < d) d = ds;
+          }
+
+          const fg = smoothstep(silhouetteThreshold - edgeBand, silhouetteThreshold + edgeBand, d);
+          rawMask[p] = fg;
+          bgCand[p] = fg < 0.48 ? 1 : 0;
+        }
+      }
+
+      const conn = new Uint8Array(total);
+      const q = new Int32Array(total);
+      let head = 0;
+      let tail = 0;
+      const seed = (p: number) => {
+        if (bgCand[p] && !conn[p]) {
+          conn[p] = 1;
+          q[tail++] = p;
+        }
+      };
+      for (let x = 0; x < w; x++) seed(x);
+      for (let y = 0; y < h; y++) {
+        seed(y * w);
+        seed(y * w + w - 1);
+      }
+      while (head < tail) {
+        const cur = q[head++];
+        const cy = Math.floor(cur / w);
+        const cx = cur - cy * w;
+        if (cx > 0) seed(cur - 1);
+        if (cx < w - 1) seed(cur + 1);
+        if (cy > 0) seed(cur - w);
+        if (cy < h - 1) seed(cur + w);
+      }
+      for (let i = 0; i < total; i++) {
+        if (bgCand[i] && !conn[i]) rawMask[i] = 1;
+      }
     }
   }
 
@@ -437,8 +280,8 @@ export function renderSilhouetteEchoEffect(
     const y4 = Math.min(h - 1, y + 2) * w;
     for (let x = 0; x < w; x++) {
       mask[y2 + x] = smoothstep(
-        0.34,
-        0.66,
+        0.36,
+        0.64,
         (tmp[y0 + x] + 2 * tmp[y1 + x] + 4 * tmp[y2 + x] + 2 * tmp[y3 + x] + tmp[y4 + x]) / 10
       );
     }
@@ -562,7 +405,6 @@ export function renderSilhouetteEchoEffect(
 
     const photoBlend = clamp01(frontPhotoMix);
 
-    // Base estilizada de la silueta frontal (duotono legible cuando photoBlend < 1)
     const [fbr, fbg, fbb] = sampleStrataColor(0);
     const frontStyledImg = sCtx.createImageData(w, h);
     const fOut = frontStyledImg.data;
