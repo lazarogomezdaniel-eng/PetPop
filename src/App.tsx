@@ -5,7 +5,9 @@ import {
   ChevronUp,
   CircleDot,
   Columns2,
+  Columns3,
   Download,
+  Droplets,
   Eraser,
   Eye,
   FileText,
@@ -35,6 +37,16 @@ import {
   downloadScanlineStoryPng,
   ScanlineCanvas,
 } from './components/ScanlineCanvas';
+import {
+  downloadGlassWarpPng,
+  downloadGlassWarpStoryPng,
+  GlassWarpCanvas,
+} from './components/GlassWarpCanvas';
+import {
+  downloadFlutedGlassPng,
+  downloadFlutedGlassStoryPng,
+  FlutedGlassCanvas,
+} from './components/FlutedGlassCanvas';
 import {
   downloadSilhouetteEchoPng,
   downloadSilhouetteEchoStoryPng,
@@ -85,6 +97,19 @@ import {
   type SilhouetteMode,
 } from './utils/silhouetteDotMosaic';
 import {
+  renderGlassWarpEffect,
+  type FluidDropPoint,
+  type GlassTextureId,
+  type GlassWarpOptions,
+} from './utils/glassWarpEffect';
+import {
+  FLUTED_GLASS_CONFIG,
+  renderFlutedGlassEffect,
+  type FlutedGlassConfig,
+  type FlutedGradeId,
+  type FlutedProfileId,
+} from './utils/flutedGlassEffect';
+import {
   renderSilhouetteEchoEffect,
   type SilhouetteEchoOptions,
 } from './utils/silhouetteEchoEffect';
@@ -92,8 +117,18 @@ import {
 const BRUSH_GRID_SIZE = 128;
 const MAX_WORK_SIDE = 960;
 
-type EngineMode = 'poly' | 'dots' | 'scanline' | 'echo';
-type DockTab = 'dots' | 'scanline' | 'echo' | 'brushes' | 'geometry' | 'color' | 'frames' | 'export';
+type EngineMode = 'poly' | 'dots' | 'scanline' | 'echo' | 'fluid' | 'fluted';
+type DockTab =
+  | 'dots'
+  | 'scanline'
+  | 'echo'
+  | 'fluid'
+  | 'fluted'
+  | 'brushes'
+  | 'geometry'
+  | 'color'
+  | 'frames'
+  | 'export';
 
 const DEFAULT_PARAMS: StudioParams = {
   density: 950,
@@ -352,6 +387,250 @@ const ECHO_LABELS: Record<
   },
 };
 
+const DEFAULT_FLUID_DROPS: FluidDropPoint[] = [
+  { x: 0.5, y: 0.42, phaseOffset: 0 },
+];
+
+const DEFAULT_FLUID_OPTIONS: Required<GlassWarpOptions> = {
+  texture: 'water-ripples',
+  distortion: 19,
+  smoothness: 13,
+  scale: 76,
+  invert: false,
+  waveFlow: 0.55,
+  preservation: 0.72,
+  waterSheen: 0.3,
+  dispersion: 0.06,
+  dropOrigins: DEFAULT_FLUID_DROPS,
+};
+
+const FLUID_LABELS: Record<
+  Locale,
+  {
+    engineLabel: string;
+    tabLabel: string;
+    sectionTitle: string;
+    textureLabel: string;
+    textures: Record<'water-ripples' | 'pond-drops', { name: string; desc: string }>;
+    distortion: string;
+    smoothness: string;
+    scale: string;
+    waveFlow: string;
+    preservation: string;
+    waterSheen: string;
+    dispersion: string;
+    invert: string;
+    dropsLabel: string;
+    dropsHint: string;
+    addDrop: string;
+    clearDrops: string;
+    animateOn: string;
+    animateOff: string;
+    exportHd: string;
+    exportUltra: string;
+    reset: string;
+  }
+> = {
+  es: {
+    engineLabel: 'Fluido',
+    tabLabel: 'Fluido',
+    sectionTitle: 'Fluido · Refracción Cristal',
+    textureLabel: 'Patrón de fluido',
+    textures: {
+      'water-ripples': { name: 'Ondas agua', desc: 'Flujo orgánico y arcos' },
+      'pond-drops': { name: 'Gotas estanque', desc: 'Anillos concéntricos' },
+    },
+    distortion: 'Distorsión',
+    smoothness: 'Suavizado',
+    scale: 'Escala de ondas',
+    waveFlow: 'Flujo orgánico',
+    preservation: 'Nitidez interior',
+    waterSheen: 'Brillo de agua',
+    dispersion: 'Dispersión RGB',
+    invert: 'Invertir refracción',
+    dropsLabel: 'Puntos de gota',
+    dropsHint: 'Toca el lienzo para añadir gotas (máx. 5)',
+    addDrop: '+ Gota',
+    clearDrops: '1 centro',
+    animateOn: 'Pausar agua',
+    animateOff: 'Animar agua',
+    exportHd: 'Descargar PNG HD 2x (Fluido)',
+    exportUltra: 'Descargar PNG Ultra 3x',
+    reset: 'Restablecer',
+  },
+  en: {
+    engineLabel: 'Fluid',
+    tabLabel: 'Fluid',
+    sectionTitle: 'Fluid · Glass Refraction',
+    textureLabel: 'Fluid pattern',
+    textures: {
+      'water-ripples': { name: 'Water ripples', desc: 'Organic arcs & flow' },
+      'pond-drops': { name: 'Pond drops', desc: 'Concentric rings' },
+    },
+    distortion: 'Distortion',
+    smoothness: 'Smoothness',
+    scale: 'Wave scale',
+    waveFlow: 'Organic flow',
+    preservation: 'Inner sharpness',
+    waterSheen: 'Water sheen',
+    dispersion: 'RGB dispersion',
+    invert: 'Invert refraction',
+    dropsLabel: 'Drop points',
+    dropsHint: 'Tap canvas to place drops (max 5)',
+    addDrop: '+ Drop',
+    clearDrops: '1 center',
+    animateOn: 'Pause water',
+    animateOff: 'Animate water',
+    exportHd: 'Download HD 2x PNG (Fluid)',
+    exportUltra: 'Download Ultra 3x PNG',
+    reset: 'Reset',
+  },
+  fr: {
+    engineLabel: 'Fluide',
+    tabLabel: 'Fluide',
+    sectionTitle: 'Fluide · Réfraction Verre',
+    textureLabel: 'Motif de fluide',
+    textures: {
+      'water-ripples': { name: 'Ondes d’eau', desc: 'Flux organique et arcs' },
+      'pond-drops': { name: 'Gouttes bassin', desc: 'Anneaux concentriques' },
+    },
+    distortion: 'Distorsion',
+    smoothness: 'Lissage',
+    scale: 'Échelle des ondes',
+    waveFlow: 'Flux organique',
+    preservation: 'Netteté intérieure',
+    waterSheen: 'Éclat de l’eau',
+    dispersion: 'Dispersion RVB',
+    invert: 'Inverser réfraction',
+    dropsLabel: 'Points de goutte',
+    dropsHint: 'Touchez le canevas pour ajouter des gouttes (max 5)',
+    addDrop: '+ Goutte',
+    clearDrops: '1 centre',
+    animateOn: 'Pause eau',
+    animateOff: 'Animer l’eau',
+    exportHd: 'Télécharger PNG HD 2x (Fluide)',
+    exportUltra: 'Télécharger PNG Ultra 3x',
+    reset: 'Réinitialiser',
+  },
+};
+
+const FLUTED_LABELS: Record<
+  Locale,
+  {
+    engineLabel: string;
+    tabLabel: string;
+    sectionTitle: string;
+    profileLabel: string;
+    profiles: Record<FlutedProfileId, string>;
+    gradeLabel: string;
+    grades: Record<FlutedGradeId, string>;
+    ribCount: string;
+    streakLength: string;
+    gradientOpacity: string;
+    refractionShift: string;
+    ribAngle: string;
+    ribShading: string;
+    focusClear: string;
+    focusHint: string;
+    chromaticShift: string;
+    filmGrain: string;
+    exportHd: string;
+    exportUltra: string;
+    reset: string;
+  }
+> = {
+  es: {
+    engineLabel: 'Vidrio',
+    tabLabel: 'Vidrio',
+    sectionTitle: 'Vidrio · Cristal Estriado',
+    profileLabel: 'Perfil óptico',
+    profiles: {
+      cylinder: 'Cilindro',
+      reeded: 'Estriado',
+      sawtooth: 'Prisma',
+    },
+    gradeLabel: 'Coloración',
+    grades: {
+      'editorial-cyan': 'Cian Editorial',
+      original: 'Original',
+      'silver-noir': 'Plata Noir',
+    },
+    ribCount: 'Estrías de vidrio',
+    streakLength: 'Estirado vertical',
+    gradientOpacity: 'Opacidad vidrio',
+    refractionShift: 'Refracción',
+    ribAngle: 'Ángulo',
+    ribShading: 'Relieve especular',
+    focusClear: 'Claridad focal',
+    focusHint: 'Toca o arrastra el lienzo para mover el foco',
+    chromaticShift: 'Aberración RGB',
+    filmGrain: 'Grano analógico',
+    exportHd: 'Descargar PNG HD 2x (Vidrio)',
+    exportUltra: 'Descargar PNG Ultra 3x',
+    reset: 'Restablecer',
+  },
+  en: {
+    engineLabel: 'Fluted',
+    tabLabel: 'Fluted',
+    sectionTitle: 'Fluted · Editorial Glass',
+    profileLabel: 'Rib profile',
+    profiles: {
+      cylinder: 'Cylinder',
+      reeded: 'Reeded',
+      sawtooth: 'Prism',
+    },
+    gradeLabel: 'Color grade',
+    grades: {
+      'editorial-cyan': 'Editorial Cyan',
+      original: 'Original',
+      'silver-noir': 'Silver Noir',
+    },
+    ribCount: 'Glass ribs',
+    streakLength: 'Vertical streak',
+    gradientOpacity: 'Glass opacity',
+    refractionShift: 'Refraction',
+    ribAngle: 'Angle',
+    ribShading: 'Specular shading',
+    focusClear: 'Focus clarity',
+    focusHint: 'Tap or drag on canvas to move focus',
+    chromaticShift: 'Chromatic RGB',
+    filmGrain: 'Film grain',
+    exportHd: 'Download HD 2x PNG (Fluted)',
+    exportUltra: 'Download Ultra 3x PNG',
+    reset: 'Reset',
+  },
+  fr: {
+    engineLabel: 'Verre',
+    tabLabel: 'Verre',
+    sectionTitle: 'Verre · Verre Cannelé',
+    profileLabel: 'Profil optique',
+    profiles: {
+      cylinder: 'Cylindre',
+      reeded: 'Cannelé',
+      sawtooth: 'Prisme',
+    },
+    gradeLabel: 'Étalonnage',
+    grades: {
+      'editorial-cyan': 'Cyan Éditorial',
+      original: 'Original',
+      'silver-noir': 'Argent Noir',
+    },
+    ribCount: 'Cannelures',
+    streakLength: 'Étirement vertical',
+    gradientOpacity: 'Opacité verre',
+    refractionShift: 'Réfraction',
+    ribAngle: 'Angle',
+    ribShading: 'Relief spéculaire',
+    focusClear: 'Clarté focale',
+    focusHint: 'Touchez ou glissez sur le canevas pour déplacer le foyer',
+    chromaticShift: 'Aberration RVB',
+    filmGrain: 'Grain argentique',
+    exportHd: 'Télécharger PNG HD 2x (Verre)',
+    exportUltra: 'Télécharger PNG Ultra 3x',
+    reset: 'Réinitialiser',
+  },
+};
+
 const DOT_BG_PRESETS = [
   { color: '#000000', label: 'Negro' },
   { color: '#0b0d13', label: 'Noche' },
@@ -579,6 +858,8 @@ export default function App() {
   const dotText = DOT_LABELS[locale];
   const scanText = SCANLINE_LABELS[locale];
   const echoText = ECHO_LABELS[locale];
+  const flutedText = FLUTED_LABELS[locale];
+  const fluidText = FLUID_LABELS[locale];
 
   // LolyLine-style Welcome Landing & Collapsible Dock state
   const [showLanding, setShowLanding] = useState<boolean>(false);
@@ -597,6 +878,10 @@ export default function App() {
     useState<Required<ScanlineRefractionOptions>>(DEFAULT_SCANLINE_OPTIONS);
   const [scanlineAnimate, setScanlineAnimate] = useState<boolean>(false);
   const [echoOptions, setEchoOptions] = useState<typeof DEFAULT_ECHO_OPTIONS>(DEFAULT_ECHO_OPTIONS);
+  const [fluidOptions, setFluidOptions] =
+    useState<Required<GlassWarpOptions>>(DEFAULT_FLUID_OPTIONS);
+  const [fluidAnimate, setFluidAnimate] = useState<boolean>(false);
+  const [flutedConfig, setFlutedConfig] = useState<FlutedGlassConfig>(FLUTED_GLASS_CONFIG);
   const [externalMaskLabel, setExternalMaskLabel] = useState<string | null>(null);
   const [activeSampleId, setActiveSampleId] = useState<string>('aussie');
   const [imageLabel, setImageLabel] = useState<string>(t.samples.aussie.name);
@@ -649,6 +934,8 @@ export default function App() {
     if (eng === 'dots') return 'dots';
     if (eng === 'scanline') return 'scanline';
     if (eng === 'echo') return 'echo';
+    if (eng === 'fluid') return 'fluid';
+    if (eng === 'fluted') return 'fluted';
     return 'brushes';
   }, []);
 
@@ -690,6 +977,28 @@ export default function App() {
     },
     []
   );
+
+  const handleFluidOptionsChange = useCallback(
+    (patch: Partial<Required<GlassWarpOptions>>) => {
+      setFluidOptions((prev) => ({ ...prev, ...patch }));
+    },
+    []
+  );
+
+  const handleFlutedConfigChange = useCallback((patch: Partial<FlutedGlassConfig>) => {
+    setFlutedConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleAddFluidDrop = useCallback((point: FluidDropPoint) => {
+    setFluidOptions((prev) => {
+      const existing = prev.dropOrigins ?? DEFAULT_FLUID_DROPS;
+      const phaseOffset = Number(((existing.length * 1.18) % (Math.PI * 2)).toFixed(2));
+      const nextPoint: FluidDropPoint = { x: point.x, y: point.y, phaseOffset };
+      const nextDrops =
+        existing.length < 5 ? [...existing, nextPoint] : [...existing.slice(1), nextPoint];
+      return { ...prev, dropOrigins: nextDrops };
+    });
+  }, []);
 
   const handleMaskUpload = useCallback((file: File) => {
     const reader = new FileReader();
@@ -759,6 +1068,14 @@ export default function App() {
         if (loadedImage) renderSilhouetteEchoEffect(loadedImage, masterCanvas, echoOptions);
         return;
       }
+      if (engineMode === 'fluid') {
+        if (loadedImage) renderGlassWarpEffect(loadedImage, masterCanvas, fluidOptions, 0);
+        return;
+      }
+      if (engineMode === 'fluted') {
+        if (loadedImage) renderFlutedGlassEffect(masterCanvas, loadedImage, flutedConfig);
+        return;
+      }
       const ctx = masterCanvas.getContext('2d');
       if (!ctx || triangles.length === 0) return;
       renderTrianglesToCanvas(ctx, masterCanvas.width, masterCanvas.height, {
@@ -776,6 +1093,8 @@ export default function App() {
       dotOptions,
       scanlineOptions,
       echoOptions,
+      fluidOptions,
+      flutedConfig,
       triangles,
       workWidth,
       workHeight,
@@ -1285,13 +1604,17 @@ export default function App() {
                   ? `${scanlineOptions.lineCount} ln · ${scanlineOptions.reliefHeight}px`
                   : engineMode === 'echo'
                     ? `${echoOptions.layerCount}× · ${echoOptions.echoAngle}°`
-                    : `${triangles.length.toLocaleString()} Δ${polyStyle === 'pbn' ? ' · PBN' : ''}`}
+                    : engineMode === 'fluid'
+                      ? `${fluidOptions.distortion} · ${fluidOptions.dropOrigins.length}/5`
+                      : engineMode === 'fluted'
+                        ? `${flutedConfig.ribCount}× · ${flutedConfig.ribAngle}°`
+                        : `${triangles.length.toLocaleString()} Δ${polyStyle === 'pbn' ? ' · PBN' : ''}`}
             </span>
           </div>
 
           {/* 4 Studio Engines (Poly · Puntos · Ondas · Eco) + Universal Marcos Toggle */}
           <div className="flex items-center gap-0.5 bg-[#0b0d13] p-0.5 sm:p-1 rounded-lg border border-[#2b334b] min-w-0 overflow-x-auto no-scrollbar">
-            {(['poly', 'dots', 'scanline', 'echo'] as EngineMode[]).map((mKey) => {
+            {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted'] as EngineMode[]).map((mKey) => {
               const label =
                 mKey === 'poly'
                   ? 'Poly'
@@ -1299,7 +1622,11 @@ export default function App() {
                     ? dotText.engineLabel
                     : mKey === 'scanline'
                       ? scanText.engineLabel
-                      : echoText.engineLabel;
+                      : mKey === 'echo'
+                        ? echoText.engineLabel
+                        : mKey === 'fluid'
+                          ? fluidText.engineLabel
+                          : flutedText.engineLabel;
               const active = engineMode === mKey;
               return (
                 <button
@@ -1442,6 +1769,35 @@ export default function App() {
                 onFileDrop={handleFileUpload}
                 dropHintText={s.dropHint}
               />
+            ) : engineMode === 'fluid' ? (
+              <GlassWarpCanvas
+                sourceImage={loadedImage}
+                workWidth={workWidth}
+                workHeight={workHeight}
+                options={fluidOptions}
+                animate={fluidAnimate}
+                showOriginal={showOriginal}
+                splitCompare={splitCompare}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                onAddDropOrigin={handleAddFluidDrop}
+                onFileDrop={handleFileUpload}
+                dropHintText={s.dropHint}
+              />
+            ) : engineMode === 'fluted' ? (
+              <FlutedGlassCanvas
+                sourceImage={loadedImage}
+                workWidth={workWidth}
+                workHeight={workHeight}
+                config={flutedConfig}
+                onFocalOriginChange={(focalOrigin) => handleFlutedConfigChange({ focalOrigin })}
+                showOriginal={showOriginal}
+                splitCompare={splitCompare}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                onFileDrop={handleFileUpload}
+                dropHintText={s.dropHint}
+              />
             ) : (
               <StudioCanvas
                 triangles={triangles}
@@ -1481,7 +1837,11 @@ export default function App() {
                     ? `${imageLabel} · ${scanlineOptions.lineCount} lines · ${scanlineOptions.reliefHeight}px`
                     : engineMode === 'echo'
                       ? `${imageLabel} · ${echoOptions.layerCount} layers · ${echoOptions.echoAngle}°`
-                      : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}${
+                      : engineMode === 'fluid'
+                        ? `${imageLabel} · ${fluidOptions.distortion} dist · ${fluidOptions.dropOrigins.length} ${fluidText.dropsLabel.toLowerCase()}`
+                        : engineMode === 'fluted'
+                          ? `${imageLabel} · ${flutedConfig.ribCount} ribs · ${flutedText.grades[flutedConfig.grade]}`
+                          : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}${
                           polyStyle === 'pbn' ? ` · PBN (${params.pbnColors})` : ''
                         }`}
               </span>
@@ -1533,7 +1893,19 @@ export default function App() {
                         { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
                         { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
                       ]
-                    : [
+                    : engineMode === 'fluid'
+                      ? [
+                          { id: 'fluid', label: fluidText.tabLabel, icon: <Droplets className="w-3.5 h-3.5" /> },
+                          { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
+                          { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                        ]
+                      : engineMode === 'fluted'
+                        ? [
+                            { id: 'fluted', label: flutedText.tabLabel, icon: <Columns3 className="w-3.5 h-3.5" /> },
+                            { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
+                            { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                          ]
+                        : [
                         { id: 'brushes', label: s.tabBrushes, icon: <Sparkles className="w-3.5 h-3.5" /> },
                         { id: 'geometry', label: s.tabGeometry, icon: <Sliders className="w-3.5 h-3.5" /> },
                         { id: 'color', label: s.tabColor, icon: <Palette className="w-3.5 h-3.5" /> },
@@ -1580,6 +1952,570 @@ export default function App() {
 
         {/* Scrollable Dock Content */}
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+          {dockTab === 'fluted' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {flutedText.sectionTitle}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFlutedConfig(FLUTED_GLASS_CONFIG)}
+                  className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                >
+                  {flutedText.reset}
+                </button>
+              </div>
+
+              {/* Optical Profile Selector */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] text-[#9aa2b8] block">{flutedText.profileLabel}</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['cylinder', 'reeded', 'sawtooth'] as FlutedProfileId[]).map((prof) => {
+                    const active = flutedConfig.profile === prof;
+                    return (
+                      <button
+                        key={prof}
+                        type="button"
+                        onClick={() => handleFlutedConfigChange({ profile: prof })}
+                        className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                        }`}
+                      >
+                        {flutedText.profiles[prof]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Color Grade Selector */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] text-[#9aa2b8] block">{flutedText.gradeLabel}</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['editorial-cyan', 'original', 'silver-noir'] as FlutedGradeId[]).map((gr) => {
+                    const active = flutedConfig.grade === gr;
+                    return (
+                      <button
+                        key={gr}
+                        type="button"
+                        onClick={() => handleFlutedConfigChange({ grade: gr })}
+                        className={`py-1.5 px-1.5 rounded-lg border text-[10.5px] font-semibold truncate transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                        }`}
+                      >
+                        {flutedText.grades[gr]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Rib Count + Aspect Ratio */}
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-white font-semibold">{flutedText.ribCount}</span>
+                  <span className="font-mono-num font-semibold text-[#5fa4f9]">
+                    {flutedConfig.ribCount}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={4}
+                  max={48}
+                  step={1}
+                  value={flutedConfig.ribCount}
+                  onChange={(e) =>
+                    handleFlutedConfigChange({ ribCount: Number(e.target.value) })
+                  }
+                  className="loly-slider"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                {ASPECT_OPTIONS.map((ar) => (
+                  <button
+                    key={ar}
+                    type="button"
+                    onClick={() => handleParamsChange({ aspectRatio: ar })}
+                    className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                      params.aspectRatio === ar
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    {t.aspectRatios[ar]}
+                  </button>
+                ))}
+              </div>
+
+              {/* Streak Length & Glass Opacity */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{flutedText.streakLength}</span>
+                    <span className="font-mono-num text-white">{flutedConfig.streakLength}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={120}
+                    step={1}
+                    value={flutedConfig.streakLength}
+                    onChange={(e) =>
+                      handleFlutedConfigChange({ streakLength: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{flutedText.gradientOpacity}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(flutedConfig.gradientOpacity * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={flutedConfig.gradientOpacity}
+                    onChange={(e) =>
+                      handleFlutedConfigChange({ gradientOpacity: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Refraction Shift & Rib Angle */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{flutedText.refractionShift}</span>
+                    <span className="font-mono-num text-white">
+                      {flutedConfig.refractionShift.toFixed(1)}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={24}
+                    step={0.5}
+                    value={flutedConfig.refractionShift}
+                    onChange={(e) =>
+                      handleFlutedConfigChange({ refractionShift: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{flutedText.ribAngle}</span>
+                    <span className="font-mono-num text-white">{flutedConfig.ribAngle}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-45}
+                    max={45}
+                    step={1}
+                    value={flutedConfig.ribAngle}
+                    onChange={(e) =>
+                      handleFlutedConfigChange({ ribAngle: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Rib Shading & Focus Clear */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{flutedText.ribShading}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(flutedConfig.ribShading * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={flutedConfig.ribShading}
+                    onChange={(e) =>
+                      handleFlutedConfigChange({ ribShading: Number(e.target.value) })
+                    }
+                    className="loly-slider loly-slider-gold"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{flutedText.focusClear}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(flutedConfig.focusClear * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={flutedConfig.focusClear}
+                    onChange={(e) =>
+                      handleFlutedConfigChange({ focusClear: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Chromatic Shift & Film Grain */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{flutedText.chromaticShift}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(flutedConfig.chromaticShift * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={flutedConfig.chromaticShift}
+                    onChange={(e) =>
+                      handleFlutedConfigChange({ chromaticShift: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{flutedText.filmGrain}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(flutedConfig.filmGrain * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.6}
+                    step={0.02}
+                    value={flutedConfig.filmGrain}
+                    onChange={(e) =>
+                      handleFlutedConfigChange({ filmGrain: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {flutedConfig.focusClear > 0.005 && (
+                <div className="pt-1.5 border-t border-[#2b334b] text-[10px] text-[#9aa2b8] flex items-center justify-between gap-2">
+                  <span>{flutedText.focusHint}</span>
+                  <span className="font-mono-num text-[#5fa4f9] shrink-0">
+                    {Math.round(flutedConfig.focalOrigin.x * 100)}%,{' '}
+                    {Math.round(flutedConfig.focalOrigin.y * 100)}%
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {dockTab === 'fluid' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {fluidText.sectionTitle}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setFluidAnimate((v) => !v)}
+                    className={`px-2 py-1 rounded-md border text-[10px] font-semibold flex items-center gap-1 cursor-pointer ${
+                      fluidAnimate
+                        ? 'bg-[#1e5236] border-[#1fd88a] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                    }`}
+                  >
+                    {fluidAnimate ? (
+                      <Pause className="w-3 h-3 text-[#1fd88a]" />
+                    ) : (
+                      <Play className="w-3 h-3 text-[#5fa4f9]" />
+                    )}
+                    <span>{fluidAnimate ? fluidText.animateOn : fluidText.animateOff}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFluidOptions(DEFAULT_FLUID_OPTIONS)}
+                    className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                  >
+                    {fluidText.reset}
+                  </button>
+                </div>
+              </div>
+
+              {/* Fluid Pattern Selector */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] text-[#9aa2b8] block">{fluidText.textureLabel}</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(['water-ripples', 'pond-drops'] as const).map((texId) => {
+                    const active = fluidOptions.texture === texId;
+                    return (
+                      <button
+                        key={texId}
+                        type="button"
+                        onClick={() =>
+                          handleFluidOptionsChange({ texture: texId as GlassTextureId })
+                        }
+                        className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold">
+                          {fluidText.textures[texId].name}
+                        </div>
+                        <div className="text-[9.5px] opacity-80 leading-tight mt-0.5">
+                          {fluidText.textures[texId].desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Distortion & Aspect Ratio */}
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-white font-semibold">{fluidText.distortion}</span>
+                  <span className="font-mono-num font-semibold text-[#5fa4f9]">
+                    {fluidOptions.distortion}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={40}
+                  step={1}
+                  value={fluidOptions.distortion}
+                  onChange={(e) =>
+                    handleFluidOptionsChange({ distortion: Number(e.target.value) })
+                  }
+                  className="loly-slider"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                {ASPECT_OPTIONS.map((ar) => (
+                  <button
+                    key={ar}
+                    type="button"
+                    onClick={() => handleParamsChange({ aspectRatio: ar })}
+                    className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                      params.aspectRatio === ar
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    {t.aspectRatios[ar]}
+                  </button>
+                ))}
+              </div>
+
+              {/* Smoothness & Scale */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{fluidText.smoothness}</span>
+                    <span className="font-mono-num text-white">{fluidOptions.smoothness}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1}
+                    max={20}
+                    step={1}
+                    value={fluidOptions.smoothness}
+                    onChange={(e) =>
+                      handleFluidOptionsChange({ smoothness: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{fluidText.scale}</span>
+                    <span className="font-mono-num text-white">{fluidOptions.scale}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={25}
+                    max={200}
+                    step={1}
+                    value={fluidOptions.scale}
+                    onChange={(e) => handleFluidOptionsChange({ scale: Number(e.target.value) })}
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Wave Flow & Inner Preservation */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{fluidText.waveFlow}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(fluidOptions.waveFlow * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={fluidOptions.waveFlow}
+                    onChange={(e) =>
+                      handleFluidOptionsChange({ waveFlow: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{fluidText.preservation}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(fluidOptions.preservation * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={fluidOptions.preservation}
+                    onChange={(e) =>
+                      handleFluidOptionsChange({ preservation: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Water Sheen & Chromatic Dispersion */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{fluidText.waterSheen}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(fluidOptions.waterSheen * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={fluidOptions.waterSheen}
+                    onChange={(e) =>
+                      handleFluidOptionsChange({ waterSheen: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{fluidText.dispersion}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(fluidOptions.dispersion * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={fluidOptions.dispersion}
+                    onChange={(e) =>
+                      handleFluidOptionsChange({ dispersion: Number(e.target.value) })
+                    }
+                    className="loly-slider loly-slider-gold"
+                  />
+                </div>
+              </div>
+
+              {/* Multi-Drop Points & Invert Toggle */}
+              <div className="pt-2 border-t border-[#2b334b] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10.5px] font-semibold text-white">
+                      {fluidText.dropsLabel}{' '}
+                      <span className="font-mono-num text-[#5fa4f9]">
+                        {fluidOptions.dropOrigins.length}/5
+                      </span>
+                    </div>
+                    <div className="text-[9.5px] text-[#9aa2b8] truncate">
+                      {fluidText.dropsHint}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const presets: FluidDropPoint[] = [
+                          { x: 0.28, y: 0.32 },
+                          { x: 0.72, y: 0.36 },
+                          { x: 0.34, y: 0.68 },
+                          { x: 0.68, y: 0.64 },
+                          { x: 0.5, y: 0.42 },
+                        ];
+                        const nextPreset =
+                          presets[(fluidOptions.dropOrigins.length - 1) % presets.length];
+                        handleAddFluidDrop(nextPreset);
+                      }}
+                      className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] hover:border-[#5fa4f9] text-[10px] font-semibold text-white cursor-pointer"
+                    >
+                      {fluidText.addDrop}
+                    </button>
+                    {fluidOptions.dropOrigins.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleFluidOptionsChange({ dropOrigins: DEFAULT_FLUID_DROPS })
+                        }
+                        className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                      >
+                        {fluidText.clearDrops}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] text-[#9aa2b8]">{fluidText.invert}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleFluidOptionsChange({ invert: !fluidOptions.invert })}
+                    className={`px-2.5 py-1 rounded-md border text-[10px] font-semibold cursor-pointer ${
+                      fluidOptions.invert
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    {fluidOptions.invert ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {dockTab === 'echo' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -3093,6 +4029,186 @@ export default function App() {
                             gutterPercent,
                             locale,
                             'petpop-echo'
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                    </button>
+                  </div>
+                </div>
+              ) : engineMode === 'fluted' ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('fluted-hd', () =>
+                          downloadFlutedGlassPng(loadedImage, workWidth, workHeight, flutedConfig, 2)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
+                        <span>{flutedText.exportHd}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('fluted-ultra', () =>
+                          downloadFlutedGlassPng(loadedImage, workWidth, workHeight, flutedConfig, 3)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Columns3 className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{flutedText.exportUltra}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#f59f33]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('fluted-story', () =>
+                          downloadFlutedGlassStoryPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            flutedConfig,
+                            s.storySignature
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                        <span>{s.storyExportBtn}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('fluted-mf', () =>
+                          downloadArtworkMultiFramePdf(
+                            renderMasterArtwork,
+                            workWidth,
+                            workHeight,
+                            activeGridPreset,
+                            gutterPercent,
+                            locale,
+                            'petpop-fluted'
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                    </button>
+                  </div>
+                </div>
+              ) : engineMode === 'fluid' ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('fluid-hd', () =>
+                          downloadGlassWarpPng(loadedImage, workWidth, workHeight, fluidOptions, 2)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
+                        <span>{fluidText.exportHd}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('fluid-ultra', () =>
+                          downloadGlassWarpPng(loadedImage, workWidth, workHeight, fluidOptions, 3)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Droplets className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{fluidText.exportUltra}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#f59f33]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('fluid-story', () =>
+                          downloadGlassWarpStoryPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            fluidOptions,
+                            s.storySignature
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                        <span>{s.storyExportBtn}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('fluid-mf', () =>
+                          downloadArtworkMultiFramePdf(
+                            renderMasterArtwork,
+                            workWidth,
+                            workHeight,
+                            activeGridPreset,
+                            gutterPercent,
+                            locale,
+                            'petpop-fluid'
                           )
                         )
                       }
