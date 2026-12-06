@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Brush,
   Camera,
   ChevronDown,
   ChevronUp,
@@ -47,6 +48,11 @@ import {
   downloadFlutedGlassStoryPng,
   FlutedGlassCanvas,
 } from './components/FlutedGlassCanvas';
+import {
+  downloadImpastoOilPng,
+  downloadImpastoOilStoryPng,
+  ImpastoOilCanvas,
+} from './components/ImpastoOilCanvas';
 import {
   downloadSilhouetteEchoPng,
   downloadSilhouetteEchoStoryPng,
@@ -110,6 +116,12 @@ import {
   type FlutedProfileId,
 } from './utils/flutedGlassEffect';
 import {
+  IMPASTO_OIL_CONFIG,
+  renderImpastoOilPreview,
+  type ImpastoOilConfig,
+  type ImpastoPaletteId,
+} from './utils/impastoOilEffect';
+import {
   renderSilhouetteEchoEffect,
   type SilhouetteEchoOptions,
 } from './utils/silhouetteEchoEffect';
@@ -117,13 +129,14 @@ import {
 const BRUSH_GRID_SIZE = 128;
 const MAX_WORK_SIDE = 960;
 
-type EngineMode = 'poly' | 'dots' | 'scanline' | 'echo' | 'fluid' | 'fluted';
+type EngineMode = 'poly' | 'dots' | 'scanline' | 'echo' | 'fluid' | 'fluted' | 'oil';
 type DockTab =
   | 'dots'
   | 'scanline'
   | 'echo'
   | 'fluid'
   | 'fluted'
+  | 'oil'
   | 'brushes'
   | 'geometry'
   | 'color'
@@ -631,6 +644,105 @@ const FLUTED_LABELS: Record<
   },
 };
 
+const OIL_PALETTE_SWATCHES: Record<ImpastoPaletteId, string[]> = {
+  'true-oil': ['#8B5E3C', '#C49A6C', '#E6D2B5', '#2F2626'],
+  'fauvist-vivid': ['#1E46B8', '#C81E2E', '#18B8D8', '#F7E84A'],
+  'warm-expressionist': ['#A83A20', '#E89230', '#F0B248', '#FCE07E'],
+  'nocturne-cobalt': ['#121C3E', '#1A3E8A', '#4488C6', '#F2DE84'],
+};
+
+const OIL_LABELS: Record<
+  Locale,
+  {
+    engineLabel: string;
+    tabLabel: string;
+    sectionTitle: string;
+    paletteLabel: string;
+    palettes: Record<ImpastoPaletteId, string>;
+    strokeScale: string;
+    impastoRelief: string;
+    fauvistMix: string;
+    detailPrecision: string;
+    contourInk: string;
+    backgroundMood: string;
+    canvasWeave: string;
+    newBrushwork: string;
+    exportHd: string;
+    exportUltra: string;
+    reset: string;
+  }
+> = {
+  es: {
+    engineLabel: 'Óleo',
+    tabLabel: 'Óleo',
+    sectionTitle: 'Óleo · Impasto Espátula',
+    paletteLabel: 'Paleta de óleo',
+    palettes: {
+      'true-oil': 'Óleo Natural',
+      'fauvist-vivid': 'Fauvista Vivo',
+      'warm-expressionist': 'Expresionista Cálido',
+      'nocturne-cobalt': 'Nocturno Cobalto',
+    },
+    strokeScale: 'Tamaño de pincelada',
+    impastoRelief: 'Relieve impasto 3D',
+    fauvistMix: 'Mezcla cromática',
+    detailPrecision: 'Detalle en rostro',
+    contourInk: 'Tinta de contornos',
+    backgroundMood: 'Atmósfera fondo',
+    canvasWeave: 'Trama de lienzo',
+    newBrushwork: 'Nueva pincelada',
+    exportHd: 'Descargar PNG HD 2x (Óleo)',
+    exportUltra: 'Descargar PNG Ultra 3x',
+    reset: 'Restablecer',
+  },
+  en: {
+    engineLabel: 'Oil',
+    tabLabel: 'Oil',
+    sectionTitle: 'Oil · Palette-Knife Impasto',
+    paletteLabel: 'Oil palette',
+    palettes: {
+      'true-oil': 'True Oil',
+      'fauvist-vivid': 'Fauvist Vivid',
+      'warm-expressionist': 'Warm Expressionist',
+      'nocturne-cobalt': 'Nocturne Cobalt',
+    },
+    strokeScale: 'Brushstroke scale',
+    impastoRelief: '3D impasto relief',
+    fauvistMix: 'Palette mix',
+    detailPrecision: 'Facial detail',
+    contourInk: 'Contour ink',
+    backgroundMood: 'Background mood',
+    canvasWeave: 'Canvas weave',
+    newBrushwork: 'New strokes',
+    exportHd: 'Download HD 2x PNG (Oil)',
+    exportUltra: 'Download Ultra 3x PNG',
+    reset: 'Reset',
+  },
+  fr: {
+    engineLabel: 'Huile',
+    tabLabel: 'Huile',
+    sectionTitle: 'Huile · Empâtement Couteau',
+    paletteLabel: 'Palette huile',
+    palettes: {
+      'true-oil': 'Huile Naturelle',
+      'fauvist-vivid': 'Fauve Vif',
+      'warm-expressionist': 'Expressionniste Chaud',
+      'nocturne-cobalt': 'Nocturne Cobalt',
+    },
+    strokeScale: 'Taille des touches',
+    impastoRelief: 'Relief empâtement 3D',
+    fauvistMix: 'Mix chromatique',
+    detailPrecision: 'Détail du sujet',
+    contourInk: 'Encre de contour',
+    backgroundMood: 'Ambiance de fond',
+    canvasWeave: 'Trame de toile',
+    newBrushwork: 'Nouvelles touches',
+    exportHd: 'Télécharger PNG HD 2x (Huile)',
+    exportUltra: 'Télécharger PNG Ultra 3x',
+    reset: 'Réinitialiser',
+  },
+};
+
 const DOT_BG_PRESETS = [
   { color: '#000000', label: 'Negro' },
   { color: '#0b0d13', label: 'Noche' },
@@ -859,6 +971,7 @@ export default function App() {
   const scanText = SCANLINE_LABELS[locale];
   const echoText = ECHO_LABELS[locale];
   const flutedText = FLUTED_LABELS[locale];
+  const oilText = OIL_LABELS[locale];
   const fluidText = FLUID_LABELS[locale];
 
   // LolyLine-style Welcome Landing & Collapsible Dock state
@@ -882,6 +995,7 @@ export default function App() {
     useState<Required<GlassWarpOptions>>(DEFAULT_FLUID_OPTIONS);
   const [fluidAnimate, setFluidAnimate] = useState<boolean>(false);
   const [flutedConfig, setFlutedConfig] = useState<FlutedGlassConfig>(FLUTED_GLASS_CONFIG);
+  const [oilConfig, setOilConfig] = useState<ImpastoOilConfig>(IMPASTO_OIL_CONFIG);
   const [externalMaskLabel, setExternalMaskLabel] = useState<string | null>(null);
   const [activeSampleId, setActiveSampleId] = useState<string>('aussie');
   const [imageLabel, setImageLabel] = useState<string>(t.samples.aussie.name);
@@ -936,6 +1050,7 @@ export default function App() {
     if (eng === 'echo') return 'echo';
     if (eng === 'fluid') return 'fluid';
     if (eng === 'fluted') return 'fluted';
+    if (eng === 'oil') return 'oil';
     return 'brushes';
   }, []);
 
@@ -987,6 +1102,10 @@ export default function App() {
 
   const handleFlutedConfigChange = useCallback((patch: Partial<FlutedGlassConfig>) => {
     setFlutedConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleOilConfigChange = useCallback((patch: Partial<ImpastoOilConfig>) => {
+    setOilConfig((prev) => ({ ...prev, ...patch }));
   }, []);
 
   const handleAddFluidDrop = useCallback((point: FluidDropPoint) => {
@@ -1076,6 +1195,10 @@ export default function App() {
         if (loadedImage) renderFlutedGlassEffect(masterCanvas, loadedImage, flutedConfig);
         return;
       }
+      if (engineMode === 'oil') {
+        if (loadedImage) renderImpastoOilPreview(masterCanvas, loadedImage, oilConfig);
+        return;
+      }
       const ctx = masterCanvas.getContext('2d');
       if (!ctx || triangles.length === 0) return;
       renderTrianglesToCanvas(ctx, masterCanvas.width, masterCanvas.height, {
@@ -1095,6 +1218,7 @@ export default function App() {
       echoOptions,
       fluidOptions,
       flutedConfig,
+      oilConfig,
       triangles,
       workWidth,
       workHeight,
@@ -1608,13 +1732,15 @@ export default function App() {
                       ? `${fluidOptions.distortion} · ${fluidOptions.dropOrigins.length}/5`
                       : engineMode === 'fluted'
                         ? `${flutedConfig.ribCount}× · ${flutedConfig.ribAngle}°`
-                        : `${triangles.length.toLocaleString()} Δ${polyStyle === 'pbn' ? ' · PBN' : ''}`}
+                        : engineMode === 'oil'
+                          ? `${oilConfig.strokeScale.toFixed(2)}× · #${oilConfig.seed}`
+                          : `${triangles.length.toLocaleString()} Δ${polyStyle === 'pbn' ? ' · PBN' : ''}`}
             </span>
           </div>
 
           {/* 4 Studio Engines (Poly · Puntos · Ondas · Eco) + Universal Marcos Toggle */}
           <div className="flex items-center gap-0.5 bg-[#0b0d13] p-0.5 sm:p-1 rounded-lg border border-[#2b334b] min-w-0 overflow-x-auto no-scrollbar">
-            {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted'] as EngineMode[]).map((mKey) => {
+            {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted', 'oil'] as EngineMode[]).map((mKey) => {
               const label =
                 mKey === 'poly'
                   ? 'Poly'
@@ -1626,7 +1752,9 @@ export default function App() {
                         ? echoText.engineLabel
                         : mKey === 'fluid'
                           ? fluidText.engineLabel
-                          : flutedText.engineLabel;
+                          : mKey === 'fluted'
+                            ? flutedText.engineLabel
+                            : oilText.engineLabel;
               const active = engineMode === mKey;
               return (
                 <button
@@ -1798,6 +1926,19 @@ export default function App() {
                 onFileDrop={handleFileUpload}
                 dropHintText={s.dropHint}
               />
+            ) : engineMode === 'oil' ? (
+              <ImpastoOilCanvas
+                sourceImage={loadedImage}
+                workWidth={workWidth}
+                workHeight={workHeight}
+                config={oilConfig}
+                showOriginal={showOriginal}
+                splitCompare={splitCompare}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                onFileDrop={handleFileUpload}
+                dropHintText={s.dropHint}
+              />
             ) : (
               <StudioCanvas
                 triangles={triangles}
@@ -1841,7 +1982,9 @@ export default function App() {
                         ? `${imageLabel} · ${fluidOptions.distortion} dist · ${fluidOptions.dropOrigins.length} ${fluidText.dropsLabel.toLowerCase()}`
                         : engineMode === 'fluted'
                           ? `${imageLabel} · ${flutedConfig.ribCount} ribs · ${flutedText.grades[flutedConfig.grade]}`
-                          : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}${
+                          : engineMode === 'oil'
+                            ? `${imageLabel} · ${oilText.palettes[oilConfig.palette]} · ${oilConfig.strokeScale.toFixed(2)}×`
+                            : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}${
                           polyStyle === 'pbn' ? ` · PBN (${params.pbnColors})` : ''
                         }`}
               </span>
@@ -1905,7 +2048,13 @@ export default function App() {
                             { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
                             { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
                           ]
-                        : [
+                        : engineMode === 'oil'
+                          ? [
+                              { id: 'oil', label: oilText.tabLabel, icon: <Brush className="w-3.5 h-3.5" /> },
+                              { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
+                              { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                            ]
+                          : [
                         { id: 'brushes', label: s.tabBrushes, icon: <Sparkles className="w-3.5 h-3.5" /> },
                         { id: 'geometry', label: s.tabGeometry, icon: <Sliders className="w-3.5 h-3.5" /> },
                         { id: 'color', label: s.tabColor, icon: <Palette className="w-3.5 h-3.5" /> },
@@ -1952,6 +2101,242 @@ export default function App() {
 
         {/* Scrollable Dock Content */}
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+          {dockTab === 'oil' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {oilText.sectionTitle}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleOilConfigChange({ seed: ((oilConfig.seed + 17) % 997) + 1 })
+                    }
+                    className="px-2 py-1 rounded-md bg-[#1f3b60] border border-[#5fa4f9]/70 text-[10px] font-semibold text-white hover:bg-[#264a78] cursor-pointer"
+                  >
+                    {oilText.newBrushwork}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOilConfig(IMPASTO_OIL_CONFIG)}
+                    className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                  >
+                    {oilText.reset}
+                  </button>
+                </div>
+              </div>
+
+              {/* 4 Oil Palettes */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] text-[#9aa2b8] block">{oilText.paletteLabel}</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      'true-oil',
+                      'fauvist-vivid',
+                      'warm-expressionist',
+                      'nocturne-cobalt',
+                    ] as ImpastoPaletteId[]
+                  ).map((palId) => {
+                    const active = oilConfig.palette === palId;
+                    const swatches = OIL_PALETTE_SWATCHES[palId];
+                    return (
+                      <button
+                        key={palId}
+                        type="button"
+                        onClick={() => handleOilConfigChange({ palette: palId })}
+                        className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1 mb-1">
+                          {swatches.map((hex, i) => (
+                            <span
+                              key={i}
+                              className="w-3 h-3 rounded-full border border-white/20"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
+                        <div className="text-[10.5px] font-semibold truncate">
+                          {oilText.palettes[palId]}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Stroke Scale + Aspect Ratio */}
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-white font-semibold">{oilText.strokeScale}</span>
+                  <span className="font-mono-num font-semibold text-[#5fa4f9]">
+                    {oilConfig.strokeScale.toFixed(2)}×
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.65}
+                  max={2.1}
+                  step={0.05}
+                  value={oilConfig.strokeScale}
+                  onChange={(e) =>
+                    handleOilConfigChange({ strokeScale: Number(e.target.value) })
+                  }
+                  className="loly-slider"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                {ASPECT_OPTIONS.map((ar) => (
+                  <button
+                    key={ar}
+                    type="button"
+                    onClick={() => handleParamsChange({ aspectRatio: ar })}
+                    className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                      params.aspectRatio === ar
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    {t.aspectRatios[ar]}
+                  </button>
+                ))}
+              </div>
+
+              {/* Impasto Relief & Palette Mix */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{oilText.impastoRelief}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(oilConfig.impastoRelief * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={oilConfig.impastoRelief}
+                    onChange={(e) =>
+                      handleOilConfigChange({ impastoRelief: Number(e.target.value) })
+                    }
+                    className="loly-slider loly-slider-gold"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{oilText.fauvistMix}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(oilConfig.fauvistMix * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={oilConfig.fauvistMix}
+                    disabled={oilConfig.palette === 'true-oil'}
+                    onChange={(e) =>
+                      handleOilConfigChange({ fauvistMix: Number(e.target.value) })
+                    }
+                    className="loly-slider disabled:opacity-40"
+                  />
+                </div>
+              </div>
+
+              {/* Detail Precision & Contour Ink */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{oilText.detailPrecision}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(oilConfig.detailPrecision * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={1}
+                    step={0.02}
+                    value={oilConfig.detailPrecision}
+                    onChange={(e) =>
+                      handleOilConfigChange({ detailPrecision: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{oilText.contourInk}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(oilConfig.contourInk * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={oilConfig.contourInk}
+                    onChange={(e) =>
+                      handleOilConfigChange({ contourInk: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              {/* Background Mood & Canvas Weave */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{oilText.backgroundMood}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(oilConfig.backgroundMood * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={oilConfig.backgroundMood}
+                    onChange={(e) =>
+                      handleOilConfigChange({ backgroundMood: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{oilText.canvasWeave}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(oilConfig.canvasWeave * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={oilConfig.canvasWeave}
+                    onChange={(e) =>
+                      handleOilConfigChange({ canvasWeave: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
           {dockTab === 'fluted' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -4029,6 +4414,96 @@ export default function App() {
                             gutterPercent,
                             locale,
                             'poppet-echo'
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                    </button>
+                  </div>
+                </div>
+              ) : engineMode === 'oil' ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('oil-hd', () =>
+                          downloadImpastoOilPng(loadedImage, workWidth, workHeight, oilConfig, 2)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
+                        <span>{oilText.exportHd}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('oil-ultra', () =>
+                          downloadImpastoOilPng(loadedImage, workWidth, workHeight, oilConfig, 3)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Brush className="w-3.5 h-3.5 text-[#f59f33]" />
+                        <span>{oilText.exportUltra}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#f59f33]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('oil-story', () =>
+                          downloadImpastoOilStoryPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            oilConfig,
+                            s.storySignature
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                        <span>{s.storyExportBtn}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('oil-mf', () =>
+                          downloadArtworkMultiFramePdf(
+                            renderMasterArtwork,
+                            workWidth,
+                            workHeight,
+                            activeGridPreset,
+                            gutterPercent,
+                            locale,
+                            'poppet-oil'
                           )
                         )
                       }
