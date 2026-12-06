@@ -193,7 +193,7 @@ export function downloadScanlinePng(
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `petpop-scanline-${Date.now()}.png`;
+    a.download = `poppet-scanline-${Date.now()}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -236,7 +236,7 @@ export function downloadScanlineStoryPng(
   ctx.fillStyle = '#f0f2f8';
   ctx.font = '600 32px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('PetPop · Scanline Refraction', storyW / 2, dy + finalH + 78);
+  ctx.fillText('PopPet · Scanline Refraction', storyW / 2, dy + finalH + 78);
 
   ctx.fillStyle = '#9aa2b8';
   ctx.font = '500 22px system-ui, -apple-system, sans-serif';
@@ -247,7 +247,7 @@ export function downloadScanlineStoryPng(
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `petpop-scanline-story-9x16-${Date.now()}.png`;
+    a.download = `poppet-scanline-story-9x16-${Date.now()}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();

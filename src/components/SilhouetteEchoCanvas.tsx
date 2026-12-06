@@ -165,7 +165,7 @@ export function downloadSilhouetteEchoPng(
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `petpop-silhouettes-${highResScale}x-${Date.now()}.png`;
+    a.download = `poppet-silhouettes-${highResScale}x-${Date.now()}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -211,7 +211,7 @@ export function downloadSilhouetteEchoStoryPng(
   ctx.fillStyle = '#ffffff';
   ctx.font = '600 32px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('PetPop · Silhouettes', storyW / 2, dy + finalH + 78);
+  ctx.fillText('PopPet · Silhouettes', storyW / 2, dy + finalH + 78);
 
   ctx.fillStyle = 'rgba(255,255,255,0.82)';
   ctx.font = '500 22px system-ui, -apple-system, sans-serif';
@@ -222,7 +222,7 @@ export function downloadSilhouetteEchoStoryPng(
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `petpop-silhouettes-story-9x16-${Date.now()}.png`;
+    a.download = `poppet-silhouettes-story-9x16-${Date.now()}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();

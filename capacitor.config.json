@@ -1,6 +1,6 @@
 {
-  "appId": "com.petpop.studio",
-  "appName": "PetPop",
+  "appId": "com.poppet.studio",
+  "appName": "PopPet",
   "webDir": "dist",
   "android": {
     "allowMixedContent": true,

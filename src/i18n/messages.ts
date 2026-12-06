@@ -243,7 +243,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       freePreviewBtn: 'Vista previa PNG',
       storyExportBtn: 'Tarjeta Stories 9:16',
       unlockExportBtn: 'Exportar HD y PDF imprenta',
-      storySignature: 'Creado en polypetstudio.com',
+      storySignature: 'Creado con PopPet',
       savedNotice: 'Proyecto guardado localmente',
       recalculating: 'Calculando geometría',
       brushTipBanner: 'Pinta directamente sobre los ojos y la nariz para multiplicar el detalle geométrico.',
@@ -397,7 +397,7 @@ export const MESSAGES: Record<Locale, Messages> = {
     footer: {
       tagline: 'Retratos geométricos Low Poly y Pintar por Números · 100 % en navegador',
       privacy: 'Procesamiento local sin almacenamiento de fotos en servidor',
-      copyright: '© 2026 PolyPet Studio',
+      copyright: '© 2026 PopPet Studio',
     },
   },
 
@@ -480,7 +480,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       freePreviewBtn: 'Preview PNG',
       storyExportBtn: '9:16 Story Card',
       unlockExportBtn: 'Export HD & Print PDF',
-      storySignature: 'Created with polypetstudio.com',
+      storySignature: 'Created with PopPet',
       savedNotice: 'Saved locally',
       recalculating: 'Computing geometry',
       brushTipBanner: 'Paint directly across eyes and snout to concentrate fine geometric detail.',
@@ -634,7 +634,7 @@ export const MESSAGES: Record<Locale, Messages> = {
     footer: {
       tagline: 'Geometric Low Poly portraits & Paint by Numbers · 100% in-browser',
       privacy: 'Local processing with zero server photo storage',
-      copyright: '© 2026 PolyPet Studio',
+      copyright: '© 2026 PopPet Studio',
     },
   },
 
@@ -717,7 +717,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       freePreviewBtn: 'Aperçu PNG',
       storyExportBtn: 'Carte Stories 9:16',
       unlockExportBtn: 'Exporter HD et PDF impression',
-      storySignature: 'Créé avec polypetstudio.com',
+      storySignature: 'Créé avec PopPet',
       savedNotice: 'Projet sauvegardé',
       recalculating: 'Calcul géométrique',
       brushTipBanner: 'Peignez sur les yeux et la truffe pour multiplier la finesse des triangles.',
@@ -871,7 +871,7 @@ export const MESSAGES: Record<Locale, Messages> = {
     footer: {
       tagline: 'Portraits géométriques Low Poly et Peinture par Numéros · 100 % navigateur',
       privacy: 'Traitement local sans stockage serveur',
-      copyright: '© 2026 PolyPet Studio',
+      copyright: '© 2026 PopPet Studio',
     },
   },
 };

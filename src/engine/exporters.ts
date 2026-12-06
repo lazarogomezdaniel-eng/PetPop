@@ -127,11 +127,11 @@ export async function downloadPreviewPng(
     height,
     mode,
     showMesh,
-    watermarkText: 'PolyPet Studio',
+    watermarkText: 'PopPet Studio',
   });
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (blob) triggerDownload(blob, `polypet-preview-${mode}.png`);
+  if (blob) triggerDownload(blob, `poppet-preview-${mode}.png`);
 }
 
 /**
@@ -201,14 +201,14 @@ export async function downloadStoryPng(
   ctx.fillStyle = '#18181B';
   ctx.font = '600 32px "Fraunces", Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('PolyPet Studio', outW / 2, outH - 138);
+  ctx.fillText('PopPet Studio', outW / 2, outH - 138);
 
   ctx.fillStyle = '#71717A';
   ctx.font = '500 22px "Plus Jakarta Sans", sans-serif';
   ctx.fillText(signatureText, outW / 2, outH - 94);
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (blob) triggerDownload(blob, `polypet-story-${mode}.png`);
+  if (blob) triggerDownload(blob, `poppet-story-${mode}.png`);
 }
 
 /**
@@ -226,7 +226,7 @@ export function downloadMasterSvg(
     showMesh,
   });
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-  triggerDownload(blob, `polypet-master-${mode}.svg`);
+  triggerDownload(blob, `poppet-master-${mode}.svg`);
 }
 
 /**
@@ -259,7 +259,7 @@ export async function downloadMasterPng300Dpi(
   });
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (blob) triggerDownload(blob, `polypet-300dpi-${mode}.png`);
+  if (blob) triggerDownload(blob, `poppet-300dpi-${mode}.png`);
 }
 
 const PDF_COPY: Record<
@@ -283,7 +283,7 @@ const PDF_COPY: Record<
   }
 > = {
   es: {
-    pbnTitle: 'PolyPet Studio — Kit Pintar por Números',
+    pbnTitle: 'PopPet Studio — Kit Pintar por Números',
     pbnPage1Sub: 'Página 1 de 3 · Lámina geométrica numerada lista para imprimir (A4)',
     pbnPage2Sub: 'Página 2 de 3 · Referencia de color completa',
     pbnPage3Title: 'Guía Cromática y Paleta Numerada',
@@ -298,14 +298,14 @@ const PDF_COPY: Record<
       '3. Utiliza un pincel plano fino (#2 o #4) para las aristas rectas y un pincel redondo #0 para los triángulos pequeños del rostro.',
       '4. Deja secar 5 minutos cada color antes de pintar el triángulo vecino para mantener las líneas geométricas limpias.',
     ],
-    mfPlanTitle: 'PolyPet Studio — Guía de Montaje Multimarco',
+    mfPlanTitle: 'PopPet Studio — Guía de Montaje Multimarco',
     mfPlanSub: 'Plano de colocación en pared y orden exacto de cada lámina',
     mfRow: 'Fila',
     mfCol: 'Columna',
-    mfTileFooter: 'Recorta por las marcas exteriores de las esquinas · PolyPet Studio',
+    mfTileFooter: 'Recorta por las marcas exteriores de las esquinas · PopPet Studio',
   },
   en: {
-    pbnTitle: 'PolyPet Studio — Paint by Numbers Kit',
+    pbnTitle: 'PopPet Studio — Paint by Numbers Kit',
     pbnPage1Sub: 'Page 1 of 3 · Printable numbered geometric line-art template (A4)',
     pbnPage2Sub: 'Page 2 of 3 · Full-color geometric reference guide',
     pbnPage3Title: 'Color Palette & Mixing Guide',
@@ -320,14 +320,14 @@ const PDF_COPY: Record<
       '3. Use a small flat brush (#2–#4) for crisp polygon edges and a #0 round liner brush for delicate facial facets.',
       '4. Allow each color to dry for 5 minutes before painting neighboring triangles to preserve sharp geometric seams.',
     ],
-    mfPlanTitle: 'PolyPet Studio — Multi-Frame Gallery Blueprint',
+    mfPlanTitle: 'PopPet Studio — Multi-Frame Gallery Blueprint',
     mfPlanSub: 'Wall hanging layout and exact frame order',
     mfRow: 'Row',
     mfCol: 'Column',
-    mfTileFooter: 'Trim along outer corner crop marks · PolyPet Studio',
+    mfTileFooter: 'Trim along outer corner crop marks · PopPet Studio',
   },
   fr: {
-    pbnTitle: 'PolyPet Studio — Kit Peinture par Numéros',
+    pbnTitle: 'PopPet Studio — Kit Peinture par Numéros',
     pbnPage1Sub: 'Page 1 sur 3 · Planche géométrique numérotée prête à imprimer (A4)',
     pbnPage2Sub: 'Page 2 sur 3 · Modèle de référence en couleur',
     pbnPage3Title: 'Guide Chromatique et Palette Numérotée',
@@ -342,11 +342,11 @@ const PDF_COPY: Record<
       '3. Utilisez un pinceau plat fin (n° 2 ou 4) pour les arêtes nettes et un pinceau rond n° 0 pour les yeux et la truffe.',
       '4. Laissez sécher 5 minutes entre deux facettes voisines afin de préserver la netteté des contours géométriques.',
     ],
-    mfPlanTitle: 'PolyPet Studio — Plan de Montage Multicadre',
+    mfPlanTitle: 'PopPet Studio — Plan de Montage Multicadre',
     mfPlanSub: 'Disposition murale et ordre exact de chaque cadre',
     mfRow: 'Ligne',
     mfCol: 'Colonne',
-    mfTileFooter: 'Découpez le long des repères de coupe extérieurs · PolyPet Studio',
+    mfTileFooter: 'Découpez le long des repères de coupe extérieurs · PopPet Studio',
   },
 };
 
@@ -556,7 +556,7 @@ export function downloadPaintByNumbersPdf(
     cursorY += wrapped.length * 4.8 + 2.5;
   });
 
-  doc.save('polypet-paint-by-numbers-kit.pdf');
+  doc.save('poppet-paint-by-numbers-kit.pdf');
 }
 
 /**
@@ -572,7 +572,7 @@ export function downloadArtworkMultiFramePdf(
   grid: FrameGridPreset,
   gutterPercent: number,
   locale: Locale,
-  filenamePrefix = 'petpop'
+  filenamePrefix = 'poppet'
 ): void {
   const copy = PDF_COPY[locale];
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -728,6 +728,6 @@ export function downloadMultiFramePdf(
     grid,
     gutterPercent,
     locale,
-    'polypet'
+    'poppet'
   );
 }

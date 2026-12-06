@@ -86,7 +86,7 @@ import {
   type WorkerResponse,
 } from './engine/types';
 import { detectInitialLocale, MESSAGES } from './i18n/messages';
-import { initPetPopNativeBridge, pickPhotoNativeOrNull } from './lib/capacitorBridge';
+import { initPopPetNativeBridge, pickPhotoNativeOrNull } from './lib/capacitorBridge';
 import {
   renderScanlineRefractionEffect,
   type ScanlineRefractionOptions,
@@ -1036,7 +1036,7 @@ export default function App() {
 
   // Initialize Capacitor native bridge (StatusBar, SplashScreen, Android hardware back button)
   useEffect(() => {
-    return initPetPopNativeBridge(() => {
+    return initPopPetNativeBridge(() => {
       if (showLanding) {
         setShowLanding(false);
         return true;
@@ -1508,7 +1508,7 @@ export default function App() {
                   P
                 </div>
                 <div>
-                  <h1 className="text-lg font-bold tracking-tight text-white">PetPop Studio</h1>
+                  <h1 className="text-lg font-bold tracking-tight text-white">PopPet Studio</h1>
                   <p className="text-[11px] text-[#9aa2b8]">
                     Low Poly · {dotText.engineLabel} · {s.modePbn} · 100% On-Device
                   </p>
@@ -1595,7 +1595,7 @@ export default function App() {
               <Home className="w-4 h-4 text-[#5fa4f9]" />
             </button>
             <span className="hidden sm:inline font-bold text-sm tracking-tight text-white truncate">
-              PetPop
+              PopPet
             </span>
             <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-[#0e111a] border border-[#2b334b] font-mono-num text-[11px] text-[#5fa4f9]">
               {engineMode === 'dots'
@@ -3938,7 +3938,7 @@ export default function App() {
                             activeGridPreset,
                             gutterPercent,
                             locale,
-                            'petpop-dots'
+                            'poppet-dots'
                           )
                         )
                       }
@@ -4028,7 +4028,7 @@ export default function App() {
                             activeGridPreset,
                             gutterPercent,
                             locale,
-                            'petpop-echo'
+                            'poppet-echo'
                           )
                         )
                       }
@@ -4118,7 +4118,7 @@ export default function App() {
                             activeGridPreset,
                             gutterPercent,
                             locale,
-                            'petpop-fluted'
+                            'poppet-fluted'
                           )
                         )
                       }
@@ -4208,7 +4208,7 @@ export default function App() {
                             activeGridPreset,
                             gutterPercent,
                             locale,
-                            'petpop-fluid'
+                            'poppet-fluid'
                           )
                         )
                       }
@@ -4298,7 +4298,7 @@ export default function App() {
                             activeGridPreset,
                             gutterPercent,
                             locale,
-                            'petpop-scanline'
+                            'poppet-scanline'
                           )
                         )
                       }
@@ -4417,7 +4417,7 @@ export default function App() {
                             activeGridPreset,
                             gutterPercent,
                             locale,
-                            'petpop-poly'
+                            'poppet-poly'
                           )
                         )
                       }

@@ -1,4 +1,4 @@
-// Native Capacitor bridge for PetPop (Camera, StatusBar, SplashScreen, Android Back Button)
+// Native Capacitor bridge for PopPet (Camera, StatusBar, SplashScreen, Android Back Button)
 
 interface CapacitorGlobal {
   isNativePlatform?: () => boolean;
@@ -36,7 +36,7 @@ export function isNativeCapacitor(): boolean {
   return Boolean(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
 }
 
-export function initPetPopNativeBridge(onBackHardware: () => boolean): () => void {
+export function initPopPetNativeBridge(onBackHardware: () => boolean): () => void {
   const cap = getCapacitor();
   if (!cap || !isNativeCapacitor()) {
     return () => {};

@@ -1,4 +1,4 @@
-// Editorial Two-Layer Fluted Glass — Standalone TypeScript for PetPop Studio
+// Editorial Two-Layer Fluted Glass — Standalone TypeScript for PopPet Studio
 // Supports optional transparency brush mask + deterministic analog film grain
 
 export type FlutedProfileId = 'cylinder' | 'reeded' | 'sawtooth';

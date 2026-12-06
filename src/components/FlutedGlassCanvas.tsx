@@ -203,7 +203,7 @@ export function downloadFlutedGlassPng(
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `petpop-fluted-${highResScale}x-${Date.now()}.png`;
+    a.download = `poppet-fluted-${highResScale}x-${Date.now()}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -262,7 +262,7 @@ export function downloadFlutedGlassStoryPng(
   ctx.fillStyle = '#f0f2f8';
   ctx.font = '600 32px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('PetPop · Fluted Glass', storyW / 2, dy + finalH + 78);
+  ctx.fillText('PopPet · Fluted Glass', storyW / 2, dy + finalH + 78);
 
   ctx.fillStyle = '#9aa2b8';
   ctx.font = '500 22px system-ui, -apple-system, sans-serif';
@@ -273,7 +273,7 @@ export function downloadFlutedGlassStoryPng(
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `petpop-fluted-story-9x16-${Date.now()}.png`;
+    a.download = `poppet-fluted-story-9x16-${Date.now()}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
