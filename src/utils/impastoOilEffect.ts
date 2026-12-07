@@ -1,8 +1,7 @@
-// Fauvist Palette-Knife Impasto Oil Painting v4 — PopPet Studio Engine
-// Modular two-layer painterly architecture:
-// 1) Base 3D heightfield Fauvist palette-knife impasto painting (Passes 0–5)
-// 2) Fine-brush master-portrait oil detail layer for Eyes / Nose / Whiskers
-// 3) Seamless feathered mask compositing (60fps live on canvas + exact match on HD 2x / Ultra 3x / Story / PDF)
+// Fauvist Palette-Knife Impasto Oil Painting v4.0 — PopPet Studio Engine
+// Unified full-canvas 3D palette-knife impasto (zero cutout artifacts or fake brown walls),
+// structure-tensor 2D texture awareness for organic gallery background calming using the
+// photo's own harmonized tones, museum bevel lighting, and 60fps Eyes/Detail transparency brush.
 
 export type ImpastoPaletteId =
   | 'fauvist-vivid'
@@ -29,13 +28,14 @@ export const IMPASTO_OIL_CONFIG: ImpastoOilConfig = {
   fauvistMix: 0.88,
   detailPrecision: 0.82,
   contourInk: 0.55,
-  backgroundMood: 0.72,
+  backgroundMood: 0.55,
   canvasWeave: 0.42,
   seed: 23,
 };
 
 type RgbTriplet = [number, number, number];
 
+// Curated 4-luminance-tier gallery oil pigment palettes
 const PALETTE_TIERS: Record<Exclude<ImpastoPaletteId, 'true-oil'>, RgbTriplet[][]> = {
   'fauvist-vivid': [
     [
@@ -150,21 +150,6 @@ function valueNoise2D(x: number, y: number, seed: number): number {
   return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
 }
 
-function colorDist(
-  r1: number,
-  g1: number,
-  b1: number,
-  r2: number,
-  g2: number,
-  b2: number
-): number {
-  const dr = r1 - r2;
-  const dg = g1 - g2;
-  const db = b1 - b2;
-  const rm = (r1 + r2) * 0.5;
-  return Math.sqrt(((2 + rm) * dr * dr + 4 * dg * dg + (3 - rm) * db * db) / 9);
-}
-
 function rgbHueNorm(r: number, g: number, b: number): number {
   const rn = r / 255;
   const gn = g / 255;
@@ -198,125 +183,95 @@ function getCoverCrop(srcW: number, srcH: number, dstW: number, dstH: number) {
   return { sx, sy, sw, sh };
 }
 
-function computeSubjectMask(
+function fastBoxBlurFloat(
+  src: Float32Array,
+  dst: Float32Array,
+  tmp: Float32Array,
+  w: number,
+  h: number,
+  radius: number
+): void {
+  const r = Math.max(1, Math.round(radius));
+  const inv = 1 / (2 * r + 1);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let sum = src[row] * (r + 1);
+    for (let k = 1; k <= r; k++) sum += src[row + Math.min(w - 1, k)];
+    for (let x = 0; x < w; x++) {
+      tmp[row + x] = sum * inv;
+      sum += src[row + Math.min(w - 1, x + r + 1)] - src[row + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let sum = tmp[x] * (r + 1);
+    for (let k = 1; k <= r; k++) sum += tmp[Math.min(h - 1, k) * w + x];
+    for (let y = 0; y < h; y++) {
+      dst[y * w + x] = sum * inv;
+      sum += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+    }
+  }
+}
+
+/**
+ * Continuous, cutout-free subject salience field [0..1] combining 2D texture richness
+ * (structure-tensor minor eigenvalue: high on fur/eyes/whiskers, near-zero on flat walls
+ * and straight architectural door/shadow seams) + soft local contrast + gentle portrait prior.
+ * Never creates binary cliffs, broken flood-fill blobs, or jagged halos.
+ */
+function computeSmoothSubjectSalience(
   src: Uint8ClampedArray,
+  texture2D: Float32Array,
   edgeMag: Float32Array,
   w: number,
   h: number
 ): Float32Array {
   const total = w * h;
-  const fg = new Float32Array(total);
+  const raw = new Float32Array(total);
 
+  // Check if image actually has a transparent alpha cutout
   let transCount = 0;
   for (let i = 3; i < src.length; i += 16) {
     if (src[i] < 240) transCount++;
   }
   if (transCount > total / 64) {
     for (let p = 0; p < total; p++) {
-      fg[p] = smoothstep(0.15, 0.7, src[p * 4 + 3] / 255);
+      raw[p] = smoothstep(0.15, 0.7, src[p * 4 + 3] / 255);
     }
-    return fg;
+    return raw;
   }
 
-  const topR = new Float32Array(w), topG = new Float32Array(w), topB = new Float32Array(w);
-  const leftR = new Float32Array(h), leftG = new Float32Array(h), leftB = new Float32Array(h);
-  const rightR = new Float32Array(h), rightG = new Float32Array(h), rightB = new Float32Array(h);
-
-  for (let x = 0; x < w; x++) {
-    const i0 = x * 4;
-    const i1 = (w + x) * 4;
-    topR[x] = (src[i0] + src[i1]) / 510;
-    topG[x] = (src[i0 + 1] + src[i1 + 1]) / 510;
-    topB[x] = (src[i0 + 2] + src[i1 + 2]) / 510;
-  }
   for (let y = 0; y < h; y++) {
-    const l0 = y * w * 4;
-    const l1 = (y * w + 1) * 4;
-    leftR[y] = (src[l0] + src[l1]) / 510;
-    leftG[y] = (src[l0 + 1] + src[l1 + 1]) / 510;
-    leftB[y] = (src[l0 + 2] + src[l1 + 2]) / 510;
-
-    const r0 = (y * w + w - 1) * 4;
-    const r1 = (y * w + w - 2) * 4;
-    rightR[y] = (src[r0] + src[r1]) / 510;
-    rightG[y] = (src[r0 + 1] + src[r1 + 1]) / 510;
-    rightB[y] = (src[r0 + 2] + src[r1 + 2]) / 510;
-  }
-
-  const isBgCand = new Uint8Array(total);
-  for (let y = 0; y < h; y++) {
-    const fy = y / Math.max(1, h - 1);
+    const ny = y / Math.max(1, h - 1);
+    const dyC = (ny - 0.5) / 0.48;
     for (let x = 0; x < w; x++) {
-      const fx = x / Math.max(1, w - 1);
-      const ex = (fx - 0.5) / 0.25;
-      const ey = (fy - 0.52) / 0.34;
-      if (ex * ex + ey * ey < 1.0) continue;
-
+      const nx = x / Math.max(1, w - 1);
+      const dxC = (nx - 0.5) / 0.42;
       const p = y * w + x;
-      if (edgeMag[p] > 0.28) continue;
 
-      const tw = (1 - fy) * 0.45;
-      const bgR = (leftR[y] * (1 - fx) + rightR[y] * fx) * (1 - tw) + topR[x] * tw;
-      const bgG = (leftG[y] * (1 - fx) + rightG[y] * fx) * (1 - tw) + topG[x] * tw;
-      const bgB = (leftB[y] * (1 - fx) + rightB[y] * fx) * (1 - tw) + topB[x] * tw;
-      const o = p * 4;
-      const d = colorDist(src[o] / 255, src[o + 1] / 255, src[o + 2] / 255, bgR, bgG, bgB);
-      if (d < 0.16) isBgCand[p] = 1;
+      // Soft portrait framing prior (highest in center, smoothly falls off near outer border)
+      const centerPrior = Math.exp(-(dxC * dxC + dyC * dyC) * 0.65);
+
+      // 2D multi-directional texture energy ignores straight wall seams & smooth gradients!
+      const texSignal = clamp(texture2D[p] * 4.2, 0, 1);
+      const edgeSignal = clamp(edgeMag[p] * 1.1, 0, 1);
+
+      // Combine texture energy (strongest signal) with gentle portrait composition prior
+      raw[p] = clamp(texSignal * 0.72 + edgeSignal * 0.24 + centerPrior * 0.48, 0, 1);
     }
   }
 
-  const connectedBg = new Uint8Array(total);
-  const queue = new Int32Array(total);
-  let head = 0;
-  let tail = 0;
-  const seedCell = (idx: number) => {
-    if (isBgCand[idx] === 1 && connectedBg[idx] === 0) {
-      connectedBg[idx] = 1;
-      queue[tail++] = idx;
-    }
-  };
-  for (let x = 0; x < w; x++) seedCell(x);
-  for (let y = 0; y < Math.floor(h * 0.78); y++) {
-    seedCell(y * w);
-    seedCell(y * w + w - 1);
-  }
-  while (head < tail) {
-    const cur = queue[head++];
-    const cx = cur % w;
-    const cy = (cur - cx) / w;
-    if (cx > 0) seedCell(cur - 1);
-    if (cx < w - 1) seedCell(cur + 1);
-    if (cy > 0) seedCell(cur - w);
-    if (cy < h - 1) seedCell(cur + w);
-  }
+  const tmp1 = new Float32Array(total);
+  const tmp2 = new Float32Array(total);
+  const smooth = new Float32Array(total);
+  // Wide two-pass blur ensures ultra-organic, painterly gallery transition with ZERO hard seams
+  fastBoxBlurFloat(raw, tmp1, tmp2, w, h, 11);
+  fastBoxBlurFloat(tmp1, smooth, tmp2, w, h, 11);
 
-  for (let p = 0; p < total; p++) {
-    fg[p] = connectedBg[p] === 1 ? 0 : 1;
+  // Normalize smoothly into [0..1]
+  for (let i = 0; i < total; i++) {
+    smooth[i] = smoothstep(0.24, 0.64, smooth[i]);
   }
-
-  const tmp = new Float32Array(total);
-  for (let iter = 0; iter < 3; iter++) {
-    const srcArr = iter % 2 === 0 ? fg : tmp;
-    const dstArr = iter % 2 === 0 ? tmp : fg;
-    for (let y = 1; y < h - 1; y++) {
-      for (let x = 1; x < w - 1; x++) {
-        const i = y * w + x;
-        dstArr[i] =
-          (srcArr[i - w - 1] +
-            srcArr[i - w] +
-            srcArr[i - w + 1] +
-            srcArr[i - 1] +
-            srcArr[i] * 2 +
-            srcArr[i + 1] +
-            srcArr[i + w - 1] +
-            srcArr[i + w] +
-            srcArr[i + w + 1]) /
-          10;
-      }
-    }
-  }
-  fg.set(tmp);
-  return fg;
+  return smooth;
 }
 
 function stampKnifeSlab(
@@ -439,13 +394,11 @@ export function buildImpastoDetailOilCanvas(
       const sg = d[o + 1];
       const sb = d[o + 2];
 
-      // Rich fine-brush oil pigment boost + crisp tonal clarity for luminous eyes & catchlights
       const avg = (sr + sg + sb) / 3;
       let r = (avg + (sr - avg) * 1.32 - 128) * 1.14 + 128;
       let g = (avg + (sg - avg) * 1.32 - 128) * 1.14 + 128;
       let b = (avg + (sb - avg) * 1.32 - 128) * 1.14 + 128;
 
-      // Subtle harmonic glaze toward active palette mood so eyes never look pasted-on
       if (isNocturne) {
         r *= 0.94;
         b *= 1.07;
@@ -454,7 +407,6 @@ export function buildImpastoDetailOilCanvas(
         g *= 1.01;
         b *= 0.93;
       } else if (config.palette === 'fauvist-vivid') {
-        // Gentle painterly warmth in mid-highlights + deep Prussian depth in darkest shadows
         const lum = avg / 255;
         if (lum < 0.2) {
           b += (0.2 - lum) * 35;
@@ -474,6 +426,8 @@ export function buildImpastoDetailOilCanvas(
 
 /**
  * Renders the full 3D-lit Fauvist Palette-Knife Impasto base painting (without user brush mask).
+ * Uses continuous structure-tensor salience so the whole canvas paints as ONE cohesive gallery
+ * oil painting without fake brown background replacement or jagged cutout artifacts.
  */
 export function renderImpastoBaseToCanvas(
   canvas: HTMLCanvasElement,
@@ -497,10 +451,12 @@ export function renderImpastoBaseToCanvas(
   work.height = workH;
   const wCtx = work.getContext('2d', { willReadFrequently: true });
   if (!wCtx) return;
+  wCtx.imageSmoothingEnabled = true;
+  wCtx.imageSmoothingQuality = 'high';
   wCtx.drawImage(sourceImage, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, workW, workH);
   const src = wCtx.getImageData(0, 0, workW, workH).data;
 
-  // 2. Luminance, Sobel gradients, and Smoothed Structure Tensor
+  // 2. Luminance, Sobel gradients, Smoothed Structure Tensor, and 2D Texture Energy
   const totalWork = workW * workH;
   const luma = new Float32Array(totalWork);
   for (let i = 0; i < totalWork; i++) {
@@ -538,6 +494,7 @@ export function renderImpastoBaseToCanvas(
   }
 
   const flowAngle = new Float32Array(totalWork);
+  const texture2D = new Float32Array(totalWork);
   for (let y = 3; y < workH - 3; y++) {
     for (let x = 3; x < workW - 3; x++) {
       let sxx = 0;
@@ -552,14 +509,23 @@ export function renderImpastoBaseToCanvas(
           syy += jyy[idx];
         }
       }
-      flowAngle[y * workW + x] = 0.5 * Math.atan2(2 * sxy, sxx - syy) + Math.PI * 0.5;
+      const pIdx = y * workW + x;
+      flowAngle[pIdx] = 0.5 * Math.atan2(2 * sxy, sxx - syy) + Math.PI * 0.5;
+      // Shi-Tomasi minor eigenvalue (high for fur/eyes/hair, near 0 for straight wall seams)
+      const invN = 1 / 49;
+      const mxx = sxx * invN;
+      const mxy = sxy * invN;
+      const myy = syy * invN;
+      const trace = mxx + myy;
+      const disc = Math.sqrt(Math.max(0, (mxx - myy) * (mxx - myy) * 0.25 + mxy * mxy));
+      texture2D[pIdx] = Math.sqrt(Math.max(0, trace * 0.5 - disc));
     }
   }
 
-  // 3. Center-safe Subject / Background Mask
-  const fgMask = computeSubjectMask(src, edgeMag, workW, workH);
+  // 3. Smooth, cutout-free subject salience field [0..1]
+  const subjectField = computeSmoothSubjectSalience(src, texture2D, edgeMag, workW, workH);
 
-  // 4. Allocate RGB + Height buffers
+  // 4. Allocate RGB + Height buffers initialized with photo's own harmonized painterly ground
   const totalOut = w * h;
   const bufR = new Float32Array(totalOut);
   const bufG = new Float32Array(totalOut);
@@ -571,24 +537,25 @@ export function renderImpastoBaseToCanvas(
   const paletteTiers =
     config.palette === 'true-oil' ? null : PALETTE_TIERS[config.palette];
 
-  const bgBaseR =
+  // Subtle atmospheric harmony tint (never overrides the photo into flat brown!)
+  const atmTintR =
     config.palette === 'nocturne-cobalt'
-      ? 24
+      ? 0.86
       : config.palette === 'warm-expressionist'
-        ? 54
-        : 56;
-  const bgBaseG =
+        ? 1.05
+        : 0.98;
+  const atmTintG =
     config.palette === 'nocturne-cobalt'
-      ? 32
+      ? 0.94
       : config.palette === 'warm-expressionist'
-        ? 38
-        : 42;
-  const bgBaseB =
+        ? 0.98
+        : 0.99;
+  const atmTintB =
     config.palette === 'nocturne-cobalt'
-      ? 58
+      ? 1.14
       : config.palette === 'warm-expressionist'
-        ? 32
-        : 46;
+        ? 0.90
+        : 1.03;
 
   for (let y = 0; y < h; y++) {
     const ny = y / h;
@@ -597,16 +564,20 @@ export function renderImpastoBaseToCanvas(
       const nx = x / w;
       const sx = clamp(Math.floor(nx * workW), 0, workW - 1);
       const sy = clamp(Math.floor(ny * workH), 0, workH - 1);
-      const o = (sy * workW + sx) * 4;
+      const mapIdx = sy * workW + sx;
+      const o = mapIdx * 4;
       const idx = rowOff + x;
-      const fg = fgMask[sy * workW + sx];
-      const bgMix = (1 - fg) * mood;
-      const nCloud = valueNoise2D(nx * 3.2, ny * 3.2, config.seed + 5);
-      const gShade = 0.82 + nCloud * 0.34 - ny * 0.14;
-      bufR[idx] = src[o] * (1 - bgMix) + bgBaseR * gShade * bgMix;
-      bufG[idx] = src[o + 1] * (1 - bgMix) + bgBaseG * gShade * bgMix;
-      bufB[idx] = src[o + 2] * (1 - bgMix) + bgBaseB * gShade * bgMix;
-      heightMap[idx] = 0.04;
+      const calm = (1 - subjectField[mapIdx]) * mood;
+      const sr = src[o];
+      const sg = src[o + 1];
+      const sb = src[o + 2];
+      const avg = (sr + sg + sb) / 3;
+      const satKeep = 1 - calm * 0.32;
+      const lumScale = 1 - calm * 0.16;
+      bufR[idx] = clamp((avg + (sr - avg) * satKeep) * lumScale * (1 + (atmTintR - 1) * calm), 0, 255);
+      bufG[idx] = clamp((avg + (sg - avg) * satKeep) * lumScale * (1 + (atmTintG - 1) * calm), 0, 255);
+      bufB[idx] = clamp((avg + (sb - avg) * satKeep) * lumScale * (1 + (atmTintB - 1) * calm), 0, 255);
+      heightMap[idx] = 0.06;
     }
   }
 
@@ -618,6 +589,11 @@ export function renderImpastoBaseToCanvas(
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
+  /**
+   * Continuous pigment picker: smoothly calms outer/background areas using the photo's
+   * OWN tones harmonized gently with the active palette, while giving full vibrant Fauvist
+   * impasto punch to the textured portrait subject.
+   */
   const pickPigment = (
     nx: number,
     ny: number,
@@ -625,42 +601,28 @@ export function renderImpastoBaseToCanvas(
     sg: number,
     sb: number,
     lum: number,
-    fg: number,
+    salience: number,
     localFauvistScale: number
   ): [number, number, number, number, number, number] => {
-    if (fg < 0.35 && mood > 0.12) {
-      const n = valueNoise2D(nx * 3.5, ny * 3.5, config.seed + 91);
-      const tone = 0.76 + n * 0.38;
-      const mr = bgBaseR * tone + (n - 0.5) * 20;
-      const mg = bgBaseG * tone + (n - 0.5) * 12;
-      const mb = bgBaseB * tone + (0.5 - n) * 14;
-      const bW = clamp((1 - fg / 0.35) * (0.35 + mood * 0.65), 0, 1);
-      const r = Math.min(sr, 130) * (1 - bW) + mr * bW;
-      const g = Math.min(sg, 110) * (1 - bW) + mg * bW;
-      const b = Math.min(sb, 120) * (1 - bW) + mb * bW;
-      return [
-        clamp(r, 0, 255),
-        clamp(g, 0, 255),
-        clamp(b, 0, 255),
-        clamp(r * 1.1 + 8, 0, 255),
-        clamp(g * 1.08 + 4, 0, 255),
-        clamp(b * 1.05 + 4, 0, 255),
-      ];
-    }
+    const calm = (1 - salience) * mood;
+
+    // Harmonized real-photo base pigment (used fully in true-oil and blended softly in calm zones)
+    const avg = (sr + sg + sb) / 3;
+    const natSat = 1.24 - calm * 0.56;
+    const natDark = 1.0 - calm * 0.18;
+    const natR = clamp((avg + (sr - avg) * natSat) * natDark * (1 + (atmTintR - 1) * calm), 0, 255);
+    const natG = clamp((avg + (sg - avg) * natSat) * natDark * (1 + (atmTintG - 1) * calm), 0, 255);
+    const natB = clamp((avg + (sb - avg) * natSat) * natDark * (1 + (atmTintB - 1) * calm), 0, 255);
 
     if (!paletteTiers || config.fauvistMix <= 0.01) {
-      const avg = (sr + sg + sb) / 3;
-      const r1 = clamp(avg + (sr - avg) * 1.24, 0, 255);
-      const g1 = clamp(avg + (sg - avg) * 1.24, 0, 255);
-      const b1 = clamp(avg + (sb - avg) * 1.24, 0, 255);
-      const shift = (rng() - 0.45) * 22;
+      const shift = (rng() - 0.45) * (22 - calm * 8);
       return [
-        r1,
-        g1,
-        b1,
-        clamp(r1 + shift, 0, 255),
-        clamp(g1 + shift * 0.9, 0, 255),
-        clamp(b1 + shift * 0.8, 0, 255),
+        natR,
+        natG,
+        natB,
+        clamp(natR + shift, 0, 255),
+        clamp(natG + shift * 0.9, 0, 255),
+        clamp(natB + shift * 0.8, 0, 255),
       ];
     }
 
@@ -676,83 +638,32 @@ export function renderImpastoBaseToCanvas(
     const pick1 = tier[pIdx];
     const pick2 = tier[pIdx2];
 
-    const m = clamp(config.fauvistMix * localFauvistScale, 0, 1);
-    let r1 = sr * (1 - m) + pick1[0] * m;
-    let g1 = sg * (1 - m) + pick1[1] * m;
-    let b1 = sb * (1 - m) + pick1[2] * m;
+    // Smoothly attenuate Fauvist intensity in calm background zones so real backdrop stays cohesive
+    const calmFauveFactor = 1 - calm * 0.74;
+    const m = clamp(config.fauvistMix * localFauvistScale * calmFauveFactor, 0, 1);
+
+    let r1 = natR * (1 - m) + pick1[0] * m;
+    let g1 = natG * (1 - m) + pick1[1] * m;
+    let b1 = natB * (1 - m) + pick1[2] * m;
 
     const pLum = (0.299 * r1 + 0.587 * g1 + 0.114 * b1) / 255;
-    const targetLum = pLum * 0.52 + liftedLum * 0.48;
+    const targetLum = pLum * 0.52 + (liftedLum * natDark) * 0.48;
     const lumRatio = clamp((targetLum + 0.06) / (pLum + 0.06), 0.72, 1.38);
     r1 = clamp(r1 * lumRatio, 0, 255);
     g1 = clamp(g1 * lumRatio, 0, 255);
     b1 = clamp(b1 * lumRatio, 0, 255);
 
-    const r2 = clamp(r1 * 0.72 + pick2[0] * 0.28 + 16, 0, 255);
-    const g2 = clamp(g1 * 0.72 + pick2[1] * 0.28 + 16, 0, 255);
-    const b2 = clamp(b1 * 0.72 + pick2[2] * 0.28 + 12, 0, 255);
+    const streakMix = 0.28 * calmFauveFactor;
+    const r2 = clamp(r1 * (1 - streakMix) + pick2[0] * streakMix + 14 * (1 - calm * 0.5), 0, 255);
+    const g2 = clamp(g1 * (1 - streakMix) + pick2[1] * streakMix + 14 * (1 - calm * 0.5), 0, 255);
+    const b2 = clamp(b1 * (1 - streakMix) + pick2[2] * streakMix + 10 * (1 - calm * 0.5), 0, 255);
 
     return [r1, g1, b1, r2, g2, b2];
   };
 
   let slabLayerCounter = 0;
 
-  // PASS 0: Sparse, calm, broad studio background oil dabs
-  if (mood > 0.1) {
-    const step = Math.max(30, 58 * config.strokeScale * scale);
-    const cols = Math.ceil(w / step);
-    const rows = Math.ceil(h / step);
-    for (let gy = 0; gy < rows; gy++) {
-      for (let gx = 0; gx < cols; gx++) {
-        if (rng() > 0.52) continue;
-        const px = (gx + rng()) * step;
-        const py = (gy + rng()) * step;
-        const nx = clamp(px / w, 0, 0.999);
-        const ny = clamp(py / h, 0, 0.999);
-        const sx = Math.floor(nx * workW);
-        const sy = Math.floor(ny * workH);
-        const mapIdx = sy * workW + sx;
-        if (fgMask[mapIdx] > 0.55) continue;
-
-        const o = mapIdx * 4;
-        const [r1, g1, b1, r2, g2, b2] = pickPigment(
-          nx,
-          ny,
-          src[o],
-          src[o + 1],
-          src[o + 2],
-          luma[mapIdx],
-          0,
-          0.2
-        );
-        stampKnifeSlab(
-          bufR,
-          bufG,
-          bufB,
-          heightMap,
-          w,
-          h,
-          px,
-          py,
-          step * (0.95 + rng() * 0.5),
-          step * (0.38 + rng() * 0.2),
-          -1.2 + (rng() - 0.5) * 0.9,
-          r1,
-          g1,
-          b1,
-          r2,
-          g2,
-          b2,
-          0.55,
-          0.26 * relief,
-          rng() * 6.28,
-          0.18
-        );
-      }
-    }
-  }
-
-  // PASS 1: Bold Large Palette-Knife Color Planes
+  // PASS 1: Full-Canvas Bold Palette-Knife Under-Planes (100% continuous, zero cutout holes)
   {
     const step = Math.max(13, 27 * config.strokeScale * scale);
     const cols = Math.ceil(w / step);
@@ -766,8 +677,8 @@ export function renderImpastoBaseToCanvas(
         const sx = Math.floor(nx * workW);
         const sy = Math.floor(ny * workH);
         const mapIdx = sy * workW + sx;
-        const fg = fgMask[mapIdx];
-        if (fg < 0.3 && mood > 0.3) continue;
+        const sal = subjectField[mapIdx];
+        const calm = (1 - sal) * mood;
 
         const o = mapIdx * 4;
         const mag = edgeMag[mapIdx];
@@ -778,13 +689,21 @@ export function renderImpastoBaseToCanvas(
           src[o + 1],
           src[o + 2],
           luma[mapIdx],
-          fg,
+          sal,
           1.0
         );
-        const baseAngle = mag > 0.04 ? flowAngle[mapIdx] : -0.3 + (rng() - 0.5) * 0.6;
-        const angle = baseAngle + (rng() - 0.5) * 0.22;
+
+        // Calm zones use sweeping diagonal gallery strokes; subject follows local fur/contour flow
+        const calmAngle = -0.35 + (valueNoise2D(nx * 2.2, ny * 2.2, config.seed + 31) - 0.5) * 0.6;
+        const subjectAngle = mag > 0.04 ? flowAngle[mapIdx] : calmAngle;
+        const angle =
+          subjectAngle * (1 - calm * 0.7) + calmAngle * (calm * 0.7) + (rng() - 0.5) * 0.22;
+
         slabLayerCounter++;
-        const elev = (0.65 + (slabLayerCounter % 7) * 0.08) * relief;
+        const elev = (0.65 + (slabLayerCounter % 7) * 0.08) * relief * (1 - calm * 0.55);
+        const lenMul = 1.2 + calm * 0.55 + rng() * 0.32;
+        const thickMul = 0.56 + calm * 0.24 + rng() * 0.16;
+
         stampKnifeSlab(
           bufR,
           bufG,
@@ -794,8 +713,8 @@ export function renderImpastoBaseToCanvas(
           h,
           px,
           py,
-          step * (1.2 + rng() * 0.32),
-          step * (0.56 + rng() * 0.16),
+          step * lenMul,
+          step * thickMul,
           angle,
           r1,
           g1,
@@ -803,7 +722,7 @@ export function renderImpastoBaseToCanvas(
           r2,
           g2,
           b2,
-          0.96,
+          0.95 - calm * 0.15,
           elev,
           rng() * 6.28,
           0.12
@@ -812,7 +731,7 @@ export function renderImpastoBaseToCanvas(
     }
   }
 
-  // PASS 2: Medium Sculpting Palette-Knife Slabs
+  // PASS 2: Full-Canvas Medium Sculpting Palette-Knife Slabs (smoothly calmer on backdrop)
   {
     const step = Math.max(8.5, 17 * config.strokeScale * scale);
     const cols = Math.ceil(w / step);
@@ -826,8 +745,11 @@ export function renderImpastoBaseToCanvas(
         const sx = Math.floor(nx * workW);
         const sy = Math.floor(ny * workH);
         const mapIdx = sy * workW + sx;
-        const fg = fgMask[mapIdx];
-        if (fg < 0.35 && mood > 0.3) continue;
+        const sal = subjectField[mapIdx];
+        const calm = (1 - sal) * mood;
+
+        // Calm background gets gentler density (organic gallery breathing room, no hard edge!)
+        if (calm > 0.2 && rng() < calm * 0.58) continue;
 
         const o = mapIdx * 4;
         const mag = edgeMag[mapIdx];
@@ -838,13 +760,15 @@ export function renderImpastoBaseToCanvas(
           src[o + 1],
           src[o + 2],
           luma[mapIdx],
-          fg,
+          sal,
           0.96
         );
-        const baseAngle = mag > 0.04 ? flowAngle[mapIdx] : -0.25 + (rng() - 0.5) * 0.45;
-        const angle = baseAngle + (rng() - 0.5) * 0.18;
+        const calmAngle = -0.3 + (valueNoise2D(nx * 2.6, ny * 2.6, config.seed + 53) - 0.5) * 0.55;
+        const baseAngle = mag > 0.04 ? flowAngle[mapIdx] : calmAngle;
+        const angle = baseAngle * (1 - calm * 0.65) + calmAngle * (calm * 0.65) + (rng() - 0.5) * 0.18;
+
         slabLayerCounter++;
-        const elev = (0.95 + (slabLayerCounter % 9) * 0.11) * relief;
+        const elev = (0.95 + (slabLayerCounter % 9) * 0.11) * relief * (1 - calm * 0.62);
         stampKnifeSlab(
           bufR,
           bufG,
@@ -854,8 +778,8 @@ export function renderImpastoBaseToCanvas(
           h,
           px,
           py,
-          step * (1.1 + rng() * 0.28),
-          step * (0.5 + rng() * 0.14),
+          step * (1.1 + calm * 0.4 + rng() * 0.28),
+          step * (0.5 + calm * 0.18 + rng() * 0.14),
           angle,
           r1,
           g1,
@@ -863,7 +787,7 @@ export function renderImpastoBaseToCanvas(
           r2,
           g2,
           b2,
-          0.92,
+          0.92 - calm * 0.34,
           elev,
           rng() * 6.28,
           0.14
@@ -872,7 +796,7 @@ export function renderImpastoBaseToCanvas(
     }
   }
 
-  // PASS 3: Precision Feature Strokes
+  // PASS 3: Precision Feature Strokes (concentrated organically on high-salience subject details)
   if (config.detailPrecision > 0.05) {
     const det = clamp(config.detailPrecision, 0, 1);
     const step = Math.max(4.8, (11.5 - det * 4.5) * config.strokeScale * scale);
@@ -889,10 +813,10 @@ export function renderImpastoBaseToCanvas(
         const sx = Math.floor(nx * workW);
         const sy = Math.floor(ny * workH);
         const mapIdx = sy * workW + sx;
-        const fg = fgMask[mapIdx];
+        const sal = subjectField[mapIdx];
         const mag = edgeMag[mapIdx];
-        if (fg < 0.4 && mood > 0.3) continue;
-        if (mag < edgeGate) continue;
+        const localEdgeGate = edgeGate + (1 - sal) * mood * 0.28;
+        if (mag < localEdgeGate) continue;
 
         const o = mapIdx * 4;
         const lum = luma[mapIdx];
@@ -905,10 +829,11 @@ export function renderImpastoBaseToCanvas(
           src[o + 1],
           src[o + 2],
           lum,
-          fg,
+          sal,
           detailFauve
         );
         const angle = flowAngle[mapIdx] + (rng() - 0.5) * 0.12;
+        const strokeAlpha = (isFocalDetail ? 0.94 : 0.86) * (0.35 + 0.65 * sal);
         stampKnifeSlab(
           bufR,
           bufG,
@@ -927,8 +852,8 @@ export function renderImpastoBaseToCanvas(
           r2,
           g2,
           b2,
-          isFocalDetail ? 0.94 : 0.88,
-          (isFocalDetail ? 0.62 : 0.92) * relief,
+          strokeAlpha,
+          (isFocalDetail ? 0.62 : 0.92) * relief * (0.4 + 0.6 * sal),
           rng() * 6.28,
           0.2
         );
@@ -936,7 +861,7 @@ export function renderImpastoBaseToCanvas(
     }
   }
 
-  // PASS 4: Selective Expressive Dark Contour Strokes
+  // PASS 4: Selective Expressive Dark Contour Strokes (modulated smoothly by subject salience)
   if (config.contourInk > 0.04) {
     const ink = clamp(config.contourInk, 0, 1);
     const step = Math.max(4.5, 7.8 * scale);
@@ -957,14 +882,20 @@ export function renderImpastoBaseToCanvas(
         const sx = Math.floor(nx * workW);
         const sy = Math.floor(ny * workH);
         const mapIdx = sy * workW + sx;
-        if (fgMask[mapIdx] < 0.35 && mood > 0.3) continue;
+        const sal = subjectField[mapIdx];
+        const salGate = 1 - (1 - sal) * mood * 0.85;
+        if (salGate < 0.22) continue;
 
         const mag = edgeMag[mapIdx];
         const lum = luma[mapIdx];
         const isDarkFeature = lum < 0.11 && mag > 0.18;
         if (mag < edgeThresh && !isDarkFeature) continue;
 
-        const alpha = clamp(((mag - edgeThresh) * 1.6 + (isDarkFeature ? 0.32 : 0)) * ink, 0, 0.68);
+        const alpha = clamp(
+          ((mag - edgeThresh) * 1.6 + (isDarkFeature ? 0.32 : 0)) * ink * salGate,
+          0,
+          0.68
+        );
         if (alpha < 0.1) continue;
 
         stampKnifeSlab(
@@ -986,7 +917,7 @@ export function renderImpastoBaseToCanvas(
           inkG + 12,
           inkB + 22,
           alpha,
-          0.75 * relief,
+          0.75 * relief * salGate,
           rng() * 6.28,
           0.25
         );
@@ -1074,7 +1005,7 @@ export function renderImpastoBaseToCanvas(
       const vx = x / w - 0.5;
       const vy = ny - 0.46;
       const dist2 = vx * vx + vy * vy;
-      const vig = 1.0 - clamp((dist2 - 0.16) * mood * 0.55, 0, 0.3);
+      const vig = 1.0 - clamp((dist2 - 0.16) * mood * 0.48, 0, 0.26);
 
       const o = idx * 4;
       out[o] = clamp(bufR[idx] * diffuse * vig + spec + weaveTint, 0, 255);
@@ -1089,7 +1020,7 @@ export function renderImpastoBaseToCanvas(
 
 /**
  * Hardware-accelerated GPU composite of baseImpasto + fine-brush detailOil via user's detailMask.
- * Runs in <2ms for silky 60fps real-time brush painting!
+ * Runs in <2ms for silky 60fps real-time brush painting & live transparency slider control.
  */
 export function compositeImpastoLayers(
   targetCanvas: HTMLCanvasElement,
@@ -1097,7 +1028,7 @@ export function compositeImpastoLayers(
   detailCanvas: HTMLCanvasElement,
   detailMask: Float32Array | null | undefined,
   maskSize: number,
-  detailStrength: number,
+  _detailStrength: number,
   scratchMaskCanvas?: HTMLCanvasElement,
   scratchMaskedDetailCanvas?: HTMLCanvasElement,
   brushTransparency = 0.85
@@ -1111,9 +1042,8 @@ export function compositeImpastoLayers(
   ctx.drawImage(baseCanvas, 0, 0, w, h);
 
   const opacity = clamp(brushTransparency, 0, 1);
-  if (!detailMask || detailMask.length === 0 || detailStrength <= 0.01 || opacity <= 0.005) return;
+  if (!detailMask || detailMask.length === 0 || opacity <= 0.005) return;
 
-  // Quick check if mask has any non-zero pixels
   let hasAny = false;
   for (let i = 0; i < detailMask.length; i++) {
     if (detailMask[i] > 0.02) {
@@ -1133,11 +1063,10 @@ export function compositeImpastoLayers(
 
   const mImg = mCtx.createImageData(maskSize, maskSize);
   const md = mImg.data;
-  const maxAlpha = clamp(opacity, 0, 1);
   for (let i = 0; i < detailMask.length; i++) {
     const v = detailMask[i];
     if (v > 0.01) {
-      const a = Math.round(smoothstep(0.02, 0.82, v) * maxAlpha * 255);
+      const a = Math.round(smoothstep(0.02, 0.82, v) * opacity * 255);
       const p = i * 4;
       md[p] = 255;
       md[p + 1] = 255;
@@ -1186,7 +1115,7 @@ export function renderImpastoOilPreview(
   renderImpastoBaseToCanvas(baseCanvas, sourceImage, config);
 
   let hasAny = false;
-  if (detailMask && detailMask.length > 0 && config.detailPrecision > 0.01 && brushTransparency > 0.005) {
+  if (detailMask && detailMask.length > 0 && brushTransparency > 0.005) {
     for (let i = 0; i < detailMask.length; i++) {
       if (detailMask[i] > 0.02) {
         hasAny = true;
