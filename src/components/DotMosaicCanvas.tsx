@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { exportCanvasNativeOrWeb } from '../lib/capacitorBridge';
 import {
   renderSilhouetteDotMosaic,
   type SilhouetteDotMosaicOptions,
@@ -168,17 +169,7 @@ export function downloadDotMosaicPng(
   canvas.height = Math.round(workHeight * highResScale);
   renderSilhouetteDotMosaic(sourceImage, canvas, options);
 
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `poppet-dots-${options.silhouetteMode ?? 'preserve'}-${Date.now()}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, 'image/png');
+  exportCanvasNativeOrWeb(canvas, `poppet-dots-${options.silhouetteMode ?? 'preserve'}-${Date.now()}.png`, 'save');
 }
 
 export function downloadDotMosaicStoryPng(
@@ -222,15 +213,5 @@ export function downloadDotMosaicStoryPng(
   ctx.font = '500 22px system-ui, -apple-system, sans-serif';
   ctx.fillText(signature, storyW / 2, dy + finalH + 116);
 
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `poppet-dots-story-9x16-${Date.now()}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, 'image/png');
+  exportCanvasNativeOrWeb(canvas, `poppet-dots-story-9x16-${Date.now()}.png`, 'save');
 }

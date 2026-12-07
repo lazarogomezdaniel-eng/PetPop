@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { exportCanvasNativeOrWeb } from '../lib/capacitorBridge';
 import {
   renderFlutedGlassEffect,
   type FlutedGlassConfig,
@@ -198,17 +199,7 @@ export function downloadFlutedGlassPng(
   canvas.height = Math.round(workHeight * highResScale);
   renderFlutedGlassEffect(canvas, sourceImage, config);
 
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `poppet-fluted-${highResScale}x-${Date.now()}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, 'image/png');
+  exportCanvasNativeOrWeb(canvas, `poppet-fluted-${highResScale}x-${Date.now()}.png`, 'save');
 }
 
 export function downloadFlutedGlassStoryPng(
@@ -268,15 +259,5 @@ export function downloadFlutedGlassStoryPng(
   ctx.font = '500 22px system-ui, -apple-system, sans-serif';
   ctx.fillText(signature, storyW / 2, dy + finalH + 116);
 
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `poppet-fluted-story-9x16-${Date.now()}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, 'image/png');
+  exportCanvasNativeOrWeb(canvas, `poppet-fluted-story-9x16-${Date.now()}.png`, 'save');
 }

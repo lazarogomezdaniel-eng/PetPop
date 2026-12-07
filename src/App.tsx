@@ -92,7 +92,14 @@ import {
   type WorkerResponse,
 } from './engine/types';
 import { detectInitialLocale, MESSAGES } from './i18n/messages';
-import { initPopPetNativeBridge, pickPhotoNativeOrNull } from './lib/capacitorBridge';
+import {
+  initPopPetBilling,
+  initPopPetNativeBridge,
+  isNativeCapacitor,
+  pickPhotoNativeOrNull,
+  purchasePopPetProNative,
+  restorePopPetPurchasesNative,
+} from './lib/capacitorBridge';
 import {
   renderScanlineRefractionEffect,
   type ScanlineRefractionOptions,
@@ -979,6 +986,12 @@ export default function App() {
   const [dockExpanded, setDockExpanded] = useState<boolean>(false);
   const [dockTab, setDockTab] = useState<DockTab>('brushes');
   const [exportBusyKey, setExportBusyKey] = useState<string | null>(null);
+  const [exportToast, setExportToast] = useState<string | null>(null);
+  const [billingStore, setBillingStore] = useState<'play' | 'amazon' | 'web'>('web');
+  const [billingIsPro, setBillingIsPro] = useState<boolean>(false);
+  const [billingPrice, setBillingPrice] = useState<string>('');
+  const [billingBusy, setBillingBusy] = useState<boolean>(false);
+  const [billingNotice, setBillingNotice] = useState<string | null>(null);
 
   // Core studio state (4 engines: Poly (Low-Poly / PBN) · Puntos · Ondas · Eco + universal Marcos)
   const [engineMode, setEngineMode] = useState<EngineMode>('poly');
@@ -1152,6 +1165,86 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  // Native MediaStore export confirmation toast
+  useEffect(() => {
+    let hideTimer: number | null = null;
+    const onExportToast = (ev: Event) => {
+      const detail = (ev as CustomEvent<string>).detail;
+      if (!detail) return;
+      setExportToast(detail);
+      if (hideTimer !== null) window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => setExportToast(null), 3200);
+    };
+    window.addEventListener('poppet-export-toast', onExportToast);
+    return () => {
+      window.removeEventListener('poppet-export-toast', onExportToast);
+      if (hideTimer !== null) window.clearTimeout(hideTimer);
+    };
+  }, []);
+
+  // Initialize Dual-Store IAP Billing (Google Play Billing / Amazon Appstore SDK)
+  useEffect(() => {
+    return initPopPetBilling({
+      onStoreDetected: (store) => setBillingStore(store),
+      onProductUpdated: ({ price }) => {
+        if (price) setBillingPrice(price);
+      },
+      onEntitlementUpdated: ({ isPro }) => {
+        setBillingIsPro(isPro);
+      },
+    });
+  }, []);
+
+  const handlePurchaseProNative = useCallback(async () => {
+    setBillingBusy(true);
+    setBillingNotice(null);
+    try {
+      const res = await purchasePopPetProNative();
+      if (res.isPro) {
+        setBillingIsPro(true);
+        setBillingNotice(
+          locale === 'en'
+            ? 'PopPet Pro unlocked!'
+            : locale === 'fr'
+              ? 'PopPet Pro débloqué !'
+              : '¡PopPet Pro desbloqueado!'
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setBillingNotice(msg);
+    } finally {
+      setBillingBusy(false);
+    }
+  }, [locale]);
+
+  const handleRestoreProNative = useCallback(async () => {
+    setBillingBusy(true);
+    setBillingNotice(null);
+    try {
+      const res = await restorePopPetPurchasesNative();
+      setBillingIsPro(Boolean(res.isPro));
+      setBillingNotice(
+        res.restored
+          ? locale === 'en'
+            ? 'Purchase restored!'
+            : locale === 'fr'
+              ? 'Achat restauré !'
+              : '¡Compra restaurada!'
+          : locale === 'en'
+            ? 'No previous Pro purchase found.'
+            : locale === 'fr'
+              ? 'Aucun achat Pro précédent trouvé.'
+              : 'No se encontró ninguna compra Pro previa.'
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setBillingNotice(msg);
+    } finally {
+      setBillingBusy(false);
+    }
+  }, [locale]);
 
   // Initialize Capacitor native bridge (StatusBar, SplashScreen, Android hardware back button)
   useEffect(() => {
@@ -1967,6 +2060,13 @@ export default function App() {
                 onFileDrop={handleFileUpload}
                 dropHintText={s.dropHint}
               />
+            )}
+
+            {exportToast && (
+              <div className="mt-2 px-3 py-1.5 rounded-lg bg-[#1e5236] border border-[#1fd88a] text-[11px] font-semibold text-white shadow-lg">
+                {locale === 'en' ? 'Saved to' : locale === 'fr' ? 'Enregistré dans' : 'Guardado en'}{' '}
+                <span className="font-mono-num text-[#1fd88a]">{exportToast}</span>
+              </div>
             )}
 
             {/* Status line */}
@@ -4907,6 +5007,88 @@ export default function App() {
                   </div>
                 </>
               )}
+
+              {/* Native Store Billing (Google Play / Amazon Appstore) + Legal Links */}
+              <div className="pt-2.5 mt-2 border-t border-[#2b334b] space-y-2">
+                {isNativeCapacitor() && (
+                  <div className="rounded-lg bg-[#141822] border border-[#2b334b] p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-[#f59f33]">
+                        PopPet Pro{' '}
+                        {billingStore === 'amazon'
+                          ? '· Amazon'
+                          : billingStore === 'play'
+                            ? '· Play'
+                            : ''}
+                      </span>
+                      {billingIsPro ? (
+                        <span className="px-2 py-0.5 rounded bg-[#1e5236] border border-[#1fd88a] text-[10px] font-bold text-[#1fd88a]">
+                          {locale === 'en' ? 'Active' : locale === 'fr' ? 'Actif' : 'Activo'}
+                        </span>
+                      ) : (
+                        billingPrice && (
+                          <span className="font-mono-num text-[11px] font-semibold text-white">
+                            {billingPrice}
+                          </span>
+                        )
+                      )}
+                    </div>
+                    {!billingIsPro && (
+                      <button
+                        type="button"
+                        disabled={billingBusy}
+                        onClick={() => void handlePurchaseProNative()}
+                        className="w-full py-2 px-3 rounded-lg bg-[#5a3c14] border border-[#f59f33] text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {locale === 'en'
+                          ? `Unlock PopPet Pro${billingPrice ? ` (${billingPrice})` : ''}`
+                          : locale === 'fr'
+                            ? `Débloquer PopPet Pro${billingPrice ? ` (${billingPrice})` : ''}`
+                            : `Desbloquear PopPet Pro${billingPrice ? ` (${billingPrice})` : ''}`}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={billingBusy}
+                      onClick={() => void handleRestoreProNative()}
+                      className="w-full py-1.5 px-2.5 rounded-lg bg-[#1b2030] border border-[#2b334b] hover:border-[#5fa4f9] text-[#9aa2b8] hover:text-white text-[10.5px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {locale === 'en'
+                        ? 'Restore purchases'
+                        : locale === 'fr'
+                          ? 'Restaurer les achats'
+                          : 'Restaurar compras'}
+                    </button>
+                    {billingNotice && (
+                      <p className="text-[10px] text-[#5fa4f9] leading-snug">{billingNotice}</p>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-center gap-3 text-[10px] text-[#9aa2b8]">
+                  <a
+                    href="./privacy-policy.html"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:text-[#5fa4f9] underline"
+                  >
+                    {locale === 'en'
+                      ? 'Privacy Policy'
+                      : locale === 'fr'
+                        ? 'Confidentialité'
+                        : 'Privacidad'}
+                  </a>
+                  <span>·</span>
+                  <a
+                    href="./terms.html"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:text-[#5fa4f9] underline"
+                  >
+                    {locale === 'en' ? 'Terms' : locale === 'fr' ? 'Conditions' : 'Términos'}
+                  </a>
+                </div>
+              </div>
             </div>
           )}
         </div>

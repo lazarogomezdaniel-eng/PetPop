@@ -1,0 +1,20 @@
+{
+  "poppet_pro": {
+    "itemType": "ENTITLEMENT",
+    "price": 3.99,
+    "currencyCode": "EUR",
+    "title": "PopPet Pro",
+    "description": "Desbloquea exportación PNG Ultra 3x, SVG maestro, Pintar por Números PDF y Multimarco sin límites.",
+    "smallIconUrl": "https://localhost/icon-192.png",
+    "languageTitleMap": {
+      "es": "PopPet Pro",
+      "en": "PopPet Pro",
+      "fr": "PopPet Pro"
+    },
+    "languageDescriptionMap": {
+      "es": "Desbloquea exportación PNG Ultra 3x, SVG maestro, Pintar por Números PDF y Multimarco sin límites.",
+      "en": "Unlock Ultra 3x PNG, master SVG, Paint by Numbers PDF, and Multi-Frame prints without limits.",
+      "fr": "Débloquez PNG Ultra 3x, SVG maître, Peinture par Numéros PDF et Multicadre sans limites."
+    }
+  }
+}

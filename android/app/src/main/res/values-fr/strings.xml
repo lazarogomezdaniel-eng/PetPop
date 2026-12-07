@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PopPet</string>
+    <string name="title_activity_main">PopPet</string>
+    <string name="package_name">com.poppet.studio</string>
+    <string name="custom_url_scheme">com.poppet.studio</string>
+</resources>

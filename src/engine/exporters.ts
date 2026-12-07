@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { exportBlobNativeOrWeb, isNativeCapacitor } from '../lib/capacitorBridge';
 import { rgbToHex } from './palettes';
 import { renderTrianglesToCanvas } from './renderer';
 import type {
@@ -10,14 +11,16 @@ import type {
 } from './types';
 
 function triggerDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  void exportBlobNativeOrWeb(blob, filename, blob.type || 'application/octet-stream', 'save');
+}
+
+function savePdfDoc(doc: jsPDF, filename: string): void {
+  if (isNativeCapacitor()) {
+    const pdfBlob = doc.output('blob');
+    void exportBlobNativeOrWeb(pdfBlob, filename, 'application/pdf', 'save');
+    return;
+  }
+  doc.save(filename);
 }
 
 /**
@@ -556,7 +559,7 @@ export function downloadPaintByNumbersPdf(
     cursorY += wrapped.length * 4.8 + 2.5;
   });
 
-  doc.save('poppet-paint-by-numbers-kit.pdf');
+  savePdfDoc(doc, 'poppet-paint-by-numbers-kit.pdf');
 }
 
 /**
@@ -699,7 +702,7 @@ export function downloadArtworkMultiFramePdf(
     doc.text(copy.mfTileFooter, tpW / 2, tpH - 7, { align: 'center' });
   });
 
-  doc.save(`${filenamePrefix}-multiframe-${grid.id}.pdf`);
+  savePdfDoc(doc, `${filenamePrefix}-multiframe-${grid.id}.pdf`);
 }
 
 export function downloadMultiFramePdf(
