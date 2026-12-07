@@ -64,3 +64,30 @@ input[type='range'].loly-slider::-webkit-slider-thumb {
 input[type='range'].loly-slider-gold::-webkit-slider-thumb {
   background: #f59f33;
 }
+
+input[type='range'].loly-slider-green::-webkit-slider-thumb {
+  background: #1fd88a;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+#studioDock ::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+#studioDock ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#studioDock ::-webkit-scrollbar-thumb {
+  background: #2b334b;
+  border-radius: 999px;
+}

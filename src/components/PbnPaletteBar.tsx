@@ -18,45 +18,49 @@ export const PbnPaletteBar: React.FC<PbnPaletteBarProps> = ({
   if (palette.length === 0) return null;
 
   return (
-    <div className="mt-4 pt-4 border-t border-[#E4E2DC]">
-      <div className="flex items-center justify-between gap-4 mb-3">
-        <p className="text-xs text-[#52525B]">{t.pbnLegendHint}</p>
+    <div className="p-2.5 rounded-xl bg-[#141822] border border-[#2b334b]">
+      <div className="flex items-center justify-between gap-3 mb-2">
+        <p className="text-[11px] text-[#9aa2b8]">{t.pbnLegendHint}</p>
         {highlightIndex !== null && (
           <button
             type="button"
             onClick={() => onSelectHighlight(null)}
-            className="text-xs font-medium text-[#C2410C] hover:text-[#9A3412] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-[11px] font-semibold text-[#5fa4f9] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {t.pbnClearHighlight}
           </button>
         )}
       </div>
 
-      <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2">
+      <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-1.5">
         {palette.map((entry) => {
           const isSelected = highlightIndex === entry.index;
           const lum = 0.2126 * entry.rgb.r + 0.7152 * entry.rgb.g + 0.7152 * entry.rgb.b;
-          const textColor = lum > 145 ? '#18181B' : '#FFFFFF';
+          const textColor = lum > 145 ? '#0b0d13' : '#f0f2f8';
 
           return (
             <button
               key={entry.index}
               type="button"
               onClick={() => onSelectHighlight(isSelected ? null : entry.index)}
-              className={`group flex flex-col items-center p-1.5 rounded-lg border transition-all cursor-pointer ${
+              className={`group flex flex-col items-center p-1 rounded-lg border transition-all cursor-pointer ${
                 isSelected
-                  ? 'border-[#C2410C] bg-[#C2410C]/5 ring-1 ring-[#C2410C]'
-                  : 'border-[#E4E2DC] bg-white hover:border-[#A1A1AA]'
+                  ? 'border-[#5fa4f9] bg-[#1f3b60] ring-1 ring-[#5fa4f9]'
+                  : 'border-[#2b334b] bg-[#1b2030] hover:border-[#5fa4f9]/60'
               }`}
               title={`${entry.index} · ${entry.hex} (${entry.count})`}
             >
               <div
-                className="w-full h-7 rounded-sm flex items-center justify-center text-xs font-semibold font-mono tabular-nums border border-black/10"
+                className="w-full h-6 rounded-md flex items-center justify-center text-[11px] font-bold font-mono-num border border-white/10"
                 style={{ backgroundColor: entry.hex, color: textColor }}
               >
                 {entry.index}
               </div>
-              <span className="mt-1 text-[10px] font-mono tabular-nums text-[#52525B]">
+              <span
+                className={`mt-1 text-[9.5px] font-mono-num ${
+                  isSelected ? 'text-white' : 'text-[#9aa2b8]'
+                }`}
+              >
                 {entry.hex}
               </span>
             </button>

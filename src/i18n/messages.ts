@@ -175,7 +175,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       kicker: 'Geometría computacional local · Sin IA generativa',
       title: 'Retratos geométricos de tu mascota, con precisión de estudio',
       subtitle:
-        'Pasa el pincel por los ojos y el hocico para concentrar triángulos finos donde vive la expresión, o transforma el retrato en un kit imprimible de Pintar por Números y mural multimarco.',
+        'Transforma retratos en 7 estilos de estudio 100 % locales (Poly, Puntos, Ondas, Siluetas, Fluido, Vidrio y Óleo), con pinceles interactivos, composición multimarco y exportación HD/PDF.',
       uploadBtn: 'Subir tu fotografía',
       trySampleLabel: 'Probar con retratos reales:',
     },
@@ -260,7 +260,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       editorial: 'Cálido Editorial',
       pastel: 'Pastel Suave',
       popart: 'Pop-Art Warhol',
-      wpap: 'Pop-Art Arcoíris (WPAP)',
+      wpap: 'Arcoíris (WPAP)',
       graphite: 'Monocromo Grafito',
     },
     frameGrids: {
@@ -368,8 +368,8 @@ export const MESSAGES: Record<Locale, Messages> = {
         'Tu proyecto actual se ha respaldado en IndexedDB. Desbloquea una edición con pago único para descargar los archivos maestros sin marca de agua.',
       downloadSvg: 'Descargar SVG Vectorial Puro',
       downloadPng300: 'Descargar PNG 300 DPI (Alta Resolución)',
-      downloadPbnPdf: 'Descargar PDF Kit Pintar por Números (3 págs.)',
-      downloadMultiFramePdf: 'Descargar PDF Pack Multimarco (con marcas de corte)',
+      downloadPbnPdf: 'PDF Kit Pintar por Números (3 págs.)',
+      downloadMultiFramePdf: 'PDF Multimarco (marcas de corte)',
       generating: 'Generando archivo…',
       printifyTitle: 'Impresión artística bajo demanda en la Unión Europea',
       printifyDesc:
@@ -412,7 +412,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       kicker: 'Local computational geometry · Zero generative AI',
       title: 'Geometric pet portraits crafted with studio precision',
       subtitle:
-        'Paint over the eyes and nose to concentrate fine triangles where expression lives, or turn your portrait into a printable Paint by Numbers kit and multi-frame wall mural.',
+        'Transform portraits across 7 100% local studio engines (Poly, Dots, Waves, Silhouettes, Fluid, Fluted Glass, and Oil), with interactive brushes, multi-frame gallery layouts, and HD/PDF export.',
       uploadBtn: 'Upload your photo',
       trySampleLabel: 'Try with real studio portraits:',
     },
@@ -497,7 +497,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       editorial: 'Warm Editorial',
       pastel: 'Soft Pastel',
       popart: 'Warhol Pop-Art',
-      wpap: 'Rainbow Pop-Art (WPAP)',
+      wpap: 'Rainbow (WPAP)',
       graphite: 'Graphite Mono',
     },
     frameGrids: {
@@ -605,8 +605,8 @@ export const MESSAGES: Record<Locale, Messages> = {
         'Your current project is backed up in IndexedDB. Unlock any one-time edition to download watermark-free master files.',
       downloadSvg: 'Download Pure Vector SVG',
       downloadPng300: 'Download 300 DPI Print PNG',
-      downloadPbnPdf: 'Download Paint by Numbers PDF (3 pages)',
-      downloadMultiFramePdf: 'Download Multi-Frame PDF (with crop marks)',
+      downloadPbnPdf: 'Paint by Numbers PDF (3 pages)',
+      downloadMultiFramePdf: 'Multi-Frame PDF (with crop marks)',
       generating: 'Generating file…',
       printifyTitle: 'On-demand fine art printing in the EU',
       printifyDesc:
@@ -649,7 +649,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       kicker: 'Géométrie computationnelle locale · Sans IA générative',
       title: 'Portraits géométriques de votre animal, avec précision d’atelier',
       subtitle:
-        'Passez le pinceau sur les yeux et la truffe pour concentrer les triangles fins là où vit le regard, ou transformez le portrait en kit Peinture par Numéros et mural multicadre.',
+        'Transformez vos portraits avec 7 moteurs de studio 100 % locaux (Poly, Points, Ondes, Silhouettes, Fluide, Verre et Huile), pinceaux interactifs, cadres muraux et export HD/PDF.',
       uploadBtn: 'Importer votre photo',
       trySampleLabel: 'Essayer avec des portraits réels :',
     },
@@ -734,7 +734,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       editorial: 'Chaleur Éditoriale',
       pastel: 'Pastel Doux',
       popart: 'Pop-Art Warhol',
-      wpap: 'Pop-Art Arc-en-Ciel (WPAP)',
+      wpap: 'Arc-en-Ciel (WPAP)',
       graphite: 'Monochrome Graphite',
     },
     frameGrids: {
@@ -842,8 +842,8 @@ export const MESSAGES: Record<Locale, Messages> = {
         'Votre projet est sauvegardé dans IndexedDB. Débloquez une édition en paiement unique pour télécharger les fichiers maîtres sans filigrane.',
       downloadSvg: 'Télécharger le SVG Vectoriel Pur',
       downloadPng300: 'Télécharger le PNG 300 DPI',
-      downloadPbnPdf: 'Télécharger le PDF Peinture par Numéros (3 pages)',
-      downloadMultiFramePdf: 'Télécharger le PDF Multicadre (traits de coupe)',
+      downloadPbnPdf: 'PDF Peinture par Numéros (3 pages)',
+      downloadMultiFramePdf: 'PDF Multicadre (traits de coupe)',
       generating: 'Génération en cours…',
       printifyTitle: 'Impression d’art à la demande dans l’Union européenne',
       printifyDesc:

@@ -140,7 +140,7 @@ export const DotMosaicCanvas: React.FC<DotMosaicCanvasProps> = ({
       style={{
         touchAction: 'none',
       }}
-      className={`relative inline-flex items-center justify-center max-w-full max-h-[50dvh] lg:max-h-[80dvh] mx-auto rounded-lg overflow-hidden bg-black border shadow-2xl ${
+      className={`relative inline-flex items-center justify-center max-w-full max-h-[50dvh] lg:max-h-[80dvh] mx-auto rounded-lg overflow-hidden bg-[#07080c] border shadow-2xl ${
         dragOver ? 'border-[#5fa4f9] ring-2 ring-[#5fa4f9]/40' : 'border-[#2b334b]'
       }`}
     >

@@ -30,7 +30,7 @@ export const FLUTED_GLASS_CONFIG: FlutedGlassConfig = {
   refractionShift: 38,
   ribAngle: 0,
   ribShading: 0.52,
-  focusClear: 0.48,
+  focusClear: 0,
   filmGrain: 0.34,
   chromaticShift: 0.24,
   focalOrigin: { x: 0.5, y: 0.36 },

@@ -144,10 +144,10 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       ctx.drawImage(sourceCanvas, 0, 0, targetW, targetH);
       ctx.restore();
 
-      // Clean vertical hairline divider
+      // Clean vertical hairline divider matching all studio modes
       ctx.save();
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = Math.max(2, 2 * dpr);
+      ctx.strokeStyle = '#5fa4f9';
+      ctx.lineWidth = Math.max(2, 2.5 * dpr);
       ctx.beginPath();
       ctx.moveTo(splitX, 0);
       ctx.lineTo(splitX, targetH);
@@ -199,16 +199,16 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
 
       if ((isBgTool || showBrushMask) && Math.abs(bgVal) > 0.04) {
         if (bgVal < 0) {
-          // Selected subtle unification zone: smooth feathered studio blue overlay
-          data[p] = 37;
-          data[p + 1] = 99;
-          data[p + 2] = 235;
+          // Selected subtle unification zone: LolyLine action green overlay
+          data[p] = 31;
+          data[p + 1] = 216;
+          data[p + 2] = 138;
           data[p + 3] = Math.round(Math.min(1, -bgVal) * (isPainting ? 120 : 88));
         } else {
-          // Protected pet silhouette region: crisp teal overlay
-          data[p] = 13;
-          data[p + 1] = 148;
-          data[p + 2] = 136;
+          // Protected pet silhouette region: LolyLine studio cyan-blue overlay
+          data[p] = 95;
+          data[p + 1] = 164;
+          data[p + 2] = 249;
           data[p + 3] = Math.round(Math.min(1, bgVal) * (isPainting ? 120 : 88));
         }
         continue;
@@ -217,17 +217,17 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       const v = brushMap[i];
       if (Math.abs(v) < 0.04) continue;
       if (v > 0) {
-        // Detail brush: warm terracotta highlight
-        data[p] = 194;
-        data[p + 1] = 65;
-        data[p + 2] = 12;
-        data[p + 3] = Math.round(Math.min(1, v) * (isPainting ? 105 : 80));
+        // Detail brush: LolyLine studio blue highlight (matches Oil & Fluted masks)
+        data[p] = 95;
+        data[p + 1] = 164;
+        data[p + 2] = 249;
+        data[p + 3] = Math.round(Math.min(1, v) * (isPainting ? 115 : 88));
       } else {
-        // Simplify brush: cool slate highlight
-        data[p] = 71;
-        data[p + 1] = 85;
-        data[p + 2] = 105;
-        data[p + 3] = Math.round(Math.min(1, -v) * (isPainting ? 105 : 80));
+        // Simplify brush: LolyLine amber highlight
+        data[p] = 245;
+        data[p + 1] = 159;
+        data[p + 2] = 51;
+        data[p + 3] = Math.round(Math.min(1, -v) * (isPainting ? 110 : 84));
       }
     }
 
@@ -313,9 +313,6 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     }
   };
 
-  const aspectRatioStyle =
-    workWidth > 0 && workHeight > 0 ? `${workWidth} / ${workHeight}` : '3 / 4';
-
   const cursorSizePx = containerRef.current
     ? Math.max(18, brushRadiusNorm * 2 * Math.min(containerRef.current.clientWidth, containerRef.current.clientHeight))
     : 48;
@@ -323,108 +320,105 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   const canPaint = !splitCompare && !showOriginal && brushTool !== 'none';
 
   const cursorBorderColor = isSubtracting
-    ? '#18181B'
+    ? '#f59f33'
     : brushTool === 'detail'
-      ? '#C2410C'
+      ? '#5fa4f9'
       : brushTool === 'unifyBg'
-        ? '#2563EB'
-        : '#475569';
+        ? '#1fd88a'
+        : '#9aa2b8';
 
   const cursorBgColor = isSubtracting
-    ? 'rgba(24, 24, 27, 0.14)'
+    ? 'rgba(245, 159, 51, 0.14)'
     : brushTool === 'detail'
-      ? 'rgba(194, 65, 12, 0.12)'
+      ? 'rgba(95, 164, 249, 0.14)'
       : brushTool === 'unifyBg'
-        ? 'rgba(37, 99, 235, 0.14)'
-        : 'rgba(71, 85, 105, 0.12)';
+        ? 'rgba(31, 216, 138, 0.14)'
+        : 'rgba(154, 162, 184, 0.14)';
 
   return (
     <div
-      className="relative flex items-center justify-center w-full h-full min-h-[240px] sm:min-h-[340px] lg:min-h-[520px] bg-[#EFECE6] rounded-xl p-3 sm:p-5 select-none overflow-hidden"
+      ref={containerRef}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onPointerLeave={() => setCursorPos(null)}
+      style={{ touchAction: 'none' }}
+      className={`relative inline-flex items-center justify-center max-w-full max-h-[50dvh] lg:max-h-[80dvh] mx-auto rounded-lg overflow-hidden bg-[#07080c] border shadow-2xl select-none ${
+        isDragOver ? 'border-[#5fa4f9] ring-2 ring-[#5fa4f9]/40' : 'border-[#2b334b]'
+      } ${
+        splitCompare
+          ? 'cursor-ew-resize'
+          : canPaint
+            ? 'cursor-none'
+            : 'cursor-default'
+      }`}
     >
-      <div
-        ref={containerRef}
-        style={{ aspectRatio: aspectRatioStyle }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onPointerLeave={() => setCursorPos(null)}
-        className={`relative max-w-full max-h-[40vh] sm:max-h-[52vh] lg:max-h-[calc(100vh-13.5rem)] w-auto h-auto shadow-[0_14px_40px_rgba(24,24,27,0.12)] rounded-sm overflow-hidden bg-white touch-none ${
-          splitCompare
-            ? 'cursor-ew-resize'
-            : canPaint
-              ? 'cursor-none'
-              : 'cursor-default'
-        }`}
-      >
-        <canvas
-          ref={artCanvasRef}
-          className="block w-full h-full"
-        />
+      <canvas
+        ref={artCanvasRef}
+        className="max-w-full max-h-[50dvh] lg:max-h-[80dvh] w-auto h-auto block"
+      />
 
-        {/* Brush density visual overlay */}
-        <canvas
-          ref={overlayCanvasRef}
-          className="pointer-events-none absolute inset-0 w-full h-full transition-opacity duration-150"
-          style={{
-            opacity: showMaskOverlay ? 1 : 0,
-            imageRendering: 'auto',
-          }}
-        />
+      {/* Brush density visual overlay */}
+      <canvas
+        ref={overlayCanvasRef}
+        className="pointer-events-none absolute inset-0 w-full h-full transition-opacity duration-150"
+        style={{
+          opacity: showMaskOverlay ? 1 : 0,
+          imageRendering: 'auto',
+        }}
+      />
 
-        {/* Interactive Split Curtain Handle */}
-        {splitCompare && (
-          <div
-            className="pointer-events-none absolute top-0 bottom-0 flex items-center"
-            style={{ left: `${splitPos * 100}%`, transform: 'translateX(-50%)' }}
-          >
-            <div className="w-8 h-8 rounded-full bg-white text-[#18181B] shadow-md border border-[#E4E2DC] flex items-center justify-center text-xs font-semibold">
-              ↔
-            </div>
+      {/* Interactive Split Curtain Handle */}
+      {splitCompare && (
+        <div
+          className="pointer-events-none absolute top-0 bottom-0 flex items-center"
+          style={{ left: `${splitPos * 100}%`, transform: 'translateX(-50%)' }}
+        >
+          <div className="w-7 h-7 rounded-full bg-[#141822]/90 text-[#5fa4f9] shadow-lg border border-[#5fa4f9] flex items-center justify-center text-xs font-bold">
+            ↔
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Crisp brush preview ring on desktop hover (Solid + for White/Add, Dashed − for Black/Subtract) */}
-        {canPaint && cursorPos && (
-          <div
-            className={`pointer-events-none absolute rounded-full border-2 flex items-center justify-center transition-transform duration-75 ${
-              isSubtracting ? 'border-dashed' : 'border-solid'
-            }`}
+      {/* Crisp brush preview ring on desktop hover (Solid + for Add, Dashed − for Subtract) */}
+      {canPaint && cursorPos && (
+        <div
+          className={`pointer-events-none absolute rounded-full border-2 flex items-center justify-center transition-transform duration-75 ${
+            isSubtracting ? 'border-dashed' : 'border-solid'
+          }`}
+          style={{
+            width: `${cursorSizePx}px`,
+            height: `${cursorSizePx}px`,
+            left: `${cursorPos.x}px`,
+            top: `${cursorPos.y}px`,
+            transform: 'translate(-50%, -50%)',
+            borderColor: cursorBorderColor,
+            backgroundColor: cursorBgColor,
+            boxShadow: '0 0 0 1px rgba(7, 8, 12, 0.65)',
+          }}
+        >
+          <span
+            className="w-4 h-4 rounded-full flex items-center justify-center text-[11px] font-bold leading-none shadow-sm"
             style={{
-              width: `${cursorSizePx}px`,
-              height: `${cursorSizePx}px`,
-              left: `${cursorPos.x}px`,
-              top: `${cursorPos.y}px`,
-              transform: 'translate(-50%, -50%)',
-              borderColor: cursorBorderColor,
-              backgroundColor: cursorBgColor,
-              boxShadow: isSubtracting
-                ? '0 0 0 1px rgba(255,255,255,0.9)'
-                : '0 0 0 1px rgba(255,255,255,0.65)',
+              backgroundColor: '#141822',
+              color: cursorBorderColor,
+              border: `1px solid ${cursorBorderColor}`,
             }}
           >
-            <span
-              className="w-4 h-4 rounded-full flex items-center justify-center text-[11px] font-bold leading-none shadow-2xs"
-              style={{
-                backgroundColor: isSubtracting ? '#18181B' : '#FFFFFF',
-                color: isSubtracting ? '#FFFFFF' : cursorBorderColor,
-              }}
-            >
-              {isSubtracting ? '−' : '+'}
-            </span>
-          </div>
-        )}
-      </div>
+            {isSubtracting ? '−' : '+'}
+          </span>
+        </div>
+      )}
 
       {/* Drag & drop overlay */}
       {isDragOver && (
-        <div className="pointer-events-none absolute inset-3 rounded-lg border-2 border-dashed border-[#C2410C] bg-[#F8F7F4]/90 flex flex-col items-center justify-center gap-2 text-[#18181B]">
-          <Upload className="w-6 h-6 text-[#C2410C]" />
-          <p className="text-sm font-medium">{dropHintText}</p>
+        <div className="pointer-events-none absolute inset-0 bg-[#0b0d13]/85 flex flex-col items-center justify-center gap-2 text-[#5fa4f9]">
+          <Upload className="w-5 h-5 text-[#5fa4f9]" />
+          <p className="text-xs font-semibold">{dropHintText}</p>
         </div>
       )}
     </div>

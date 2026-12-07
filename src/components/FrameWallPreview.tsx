@@ -92,7 +92,7 @@ export const FrameWallPreview: React.FC<FrameWallPreviewProps> = ({
 
   return (
     <div
-      className="relative flex flex-col items-center justify-between w-full min-h-[300px] sm:min-h-[380px] lg:min-h-[520px] rounded-xl overflow-hidden px-5 pt-6 pb-0 sm:px-8 sm:pt-8"
+      className="relative flex flex-col items-center justify-between w-full min-h-[280px] sm:min-h-[360px] lg:min-h-[480px] rounded-lg border border-[#2b334b] shadow-2xl overflow-hidden px-5 pt-6 pb-0 sm:px-8 sm:pt-8"
       style={{
         background:
           'radial-gradient(ellipse at 50% 18%, #F3EFE8 0%, #E7E1D7 62%, #DDD6CA 100%)',

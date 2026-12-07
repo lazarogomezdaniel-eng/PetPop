@@ -197,11 +197,11 @@ const DEFAULT_SCANLINE_OPTIONS: Required<ScanlineRefractionOptions> = {
   bgColor: '#0B0316',
 };
 
-const SCANLINE_BG_PRESETS = [
-  { color: '#0B0316', label: 'Violeta' },
-  { color: '#000000', label: 'Negro' },
-  { color: '#07111E', label: 'Abisal' },
-  { color: '#1A0728', label: 'Púrpura' },
+const SCANLINE_BG_PRESETS: { color: string; labels: Record<Locale, string> }[] = [
+  { color: '#0B0316', labels: { es: 'Violeta', en: 'Violet', fr: 'Violet' } },
+  { color: '#000000', labels: { es: 'Negro', en: 'Black', fr: 'Noir' } },
+  { color: '#07111E', labels: { es: 'Abisal', en: 'Abyss', fr: 'Abysse' } },
+  { color: '#1A0728', labels: { es: 'Púrpura', en: 'Purple', fr: 'Pourpre' } },
 ];
 
 const SCANLINE_LABELS: Record<
@@ -230,7 +230,7 @@ const SCANLINE_LABELS: Record<
   es: {
     engineLabel: 'Ondas',
     tabLabel: 'Ondas',
-    sectionTitle: 'Scanline · Refracción 3D',
+    sectionTitle: 'Ondas · Refracción 3D',
     lineCount: 'Líneas horizontales',
     waveAmplitude: 'Amplitud de onda',
     reliefHeight: 'Relieve vertical 3D',
@@ -243,14 +243,14 @@ const SCANLINE_LABELS: Record<
     bgColor: 'Fondo base',
     animateOn: 'Pausar onda',
     animateOff: 'Animar onda',
-    exportHd: 'Descargar PNG HD (Scanlines)',
+    exportHd: 'Descargar PNG HD 2x (Ondas)',
     exportUltra: 'Descargar PNG Ultra 3x',
     reset: 'Restablecer',
   },
   en: {
     engineLabel: 'Waves',
     tabLabel: 'Waves',
-    sectionTitle: 'Scanline · 3D Refraction',
+    sectionTitle: 'Waves · 3D Refraction',
     lineCount: 'Horizontal lines',
     waveAmplitude: 'Wave amplitude',
     reliefHeight: '3D vertical relief',
@@ -263,14 +263,14 @@ const SCANLINE_LABELS: Record<
     bgColor: 'Base background',
     animateOn: 'Pause wave',
     animateOff: 'Animate wave',
-    exportHd: 'Download HD PNG (Scanlines)',
+    exportHd: 'Download HD 2x PNG (Waves)',
     exportUltra: 'Download Ultra 3x PNG',
     reset: 'Reset',
   },
   fr: {
     engineLabel: 'Ondes',
     tabLabel: 'Ondes',
-    sectionTitle: 'Scanline · Réfraction 3D',
+    sectionTitle: 'Ondes · Réfraction 3D',
     lineCount: 'Lignes horizontales',
     waveAmplitude: 'Amplitude d’onde',
     reliefHeight: 'Relief 3D vertical',
@@ -283,7 +283,7 @@ const SCANLINE_LABELS: Record<
     bgColor: 'Fond de base',
     animateOn: 'Pause onde',
     animateOff: 'Animer onde',
-    exportHd: 'Télécharger PNG HD (Scanlines)',
+    exportHd: 'Télécharger PNG HD 2x (Ondes)',
     exportUltra: 'Télécharger PNG Ultra 3x',
     reset: 'Réinitialiser',
   },
@@ -307,11 +307,11 @@ const DEFAULT_ECHO_OPTIONS: Required<Omit<SilhouetteEchoOptions, 'externalMask'>
   externalMask: null,
 };
 
-const ECHO_BG_PRESETS = [
-  { top: '#DE4B24', bottom: '#EE7634', label: 'Terracota' },
-  { top: '#C92A42', bottom: '#F07B3F', label: 'Ocaso' },
-  { top: '#0F2027', bottom: '#2C5364', label: 'Abisal' },
-  { top: '#0b0d13', bottom: '#1f3b60', label: 'Noche' },
+const ECHO_BG_PRESETS: { top: string; bottom: string; labels: Record<Locale, string> }[] = [
+  { top: '#DE4B24', bottom: '#EE7634', labels: { es: 'Terracota', en: 'Terracotta', fr: 'Terre cuite' } },
+  { top: '#C92A42', bottom: '#F07B3F', labels: { es: 'Ocaso', en: 'Sunset', fr: 'Crépuscule' } },
+  { top: '#0F2027', bottom: '#2C5364', labels: { es: 'Abisal', en: 'Abyss', fr: 'Abysse' } },
+  { top: '#0b0d13', bottom: '#1f3b60', labels: { es: 'Noche', en: 'Night', fr: 'Nuit' } },
 ];
 
 const ECHO_LABELS: Record<
@@ -835,11 +835,11 @@ const OIL_LABELS: Record<
   },
 };
 
-const DOT_BG_PRESETS = [
-  { color: '#000000', label: 'Negro' },
-  { color: '#0b0d13', label: 'Noche' },
-  { color: '#1b2030', label: 'Grafito' },
-  { color: '#ffffff', label: 'Blanco' },
+const DOT_BG_PRESETS: { color: string; labels: Record<Locale, string> }[] = [
+  { color: '#000000', labels: { es: 'Negro', en: 'Black', fr: 'Noir' } },
+  { color: '#0b0d13', labels: { es: 'Noche', en: 'Night', fr: 'Nuit' } },
+  { color: '#1b2030', labels: { es: 'Grafito', en: 'Graphite', fr: 'Graphite' } },
+  { color: '#ffffff', labels: { es: 'Blanco', en: 'White', fr: 'Blanc' } },
 ];
 
 const DOT_LABELS: Record<
@@ -871,12 +871,12 @@ const DOT_LABELS: Record<
   es: {
     engineLabel: 'Puntos',
     tabLabel: 'Puntos',
-    sectionTitle: 'Mosaico de Puntos · Silueta',
+    sectionTitle: 'Puntos · Mosaico Silueta',
     modeLabel: 'Modo de silueta',
     modes: {
-      preserve: { name: 'Preserve', desc: 'Imagen completa nítida' },
-      emphasis: { name: 'Emphasis', desc: 'Resalta la silueta' },
-      cutout: { name: 'Cutout', desc: 'Solo silueta' },
+      preserve: { name: 'Completa', desc: 'Imagen completa nítida' },
+      emphasis: { name: 'Énfasis', desc: 'Resalta la silueta' },
+      cutout: { name: 'Recorte', desc: 'Solo silueta' },
     },
     cols: 'Columnas de puntos',
     minRadius: 'Radio sombras',
@@ -891,14 +891,14 @@ const DOT_LABELS: Record<
     maskLabel: 'Máscara externa opcional',
     maskUpload: 'Cargar máscara',
     maskClear: 'Quitar',
-    exportHd: 'Descargar PNG HD (Mosaico)',
-    exportUltra: 'Descargar PNG Ultra 3x (Impresión)',
+    exportHd: 'Descargar PNG HD 2x (Puntos)',
+    exportUltra: 'Descargar PNG Ultra 3x',
     reset: 'Restablecer',
   },
   en: {
     engineLabel: 'Dots',
     tabLabel: 'Dots',
-    sectionTitle: 'Silhouette Dot Mosaic',
+    sectionTitle: 'Dots · Silhouette Mosaic',
     modeLabel: 'Silhouette mode',
     modes: {
       preserve: { name: 'Preserve', desc: 'Crisp full image' },
@@ -918,19 +918,19 @@ const DOT_LABELS: Record<
     maskLabel: 'Optional external mask',
     maskUpload: 'Load mask',
     maskClear: 'Remove',
-    exportHd: 'Download HD PNG (Mosaic)',
-    exportUltra: 'Download Ultra 3x PNG (Print)',
+    exportHd: 'Download HD 2x PNG (Dots)',
+    exportUltra: 'Download Ultra 3x PNG',
     reset: 'Reset',
   },
   fr: {
     engineLabel: 'Points',
     tabLabel: 'Points',
-    sectionTitle: 'Mosaïque de Points · Silhouette',
+    sectionTitle: 'Points · Mosaïque Silhouette',
     modeLabel: 'Mode silhouette',
     modes: {
-      preserve: { name: 'Preserve', desc: 'Image complète nette' },
-      emphasis: { name: 'Emphasis', desc: 'Mettre en valeur' },
-      cutout: { name: 'Cutout', desc: 'Silhouette seule' },
+      preserve: { name: 'Complet', desc: 'Image complète nette' },
+      emphasis: { name: 'Accent', desc: 'Mettre en valeur' },
+      cutout: { name: 'Découpe', desc: 'Silhouette seule' },
     },
     cols: 'Colonnes de points',
     minRadius: 'Rayon ombres',
@@ -945,7 +945,7 @@ const DOT_LABELS: Record<
     maskLabel: 'Masque externe optionnel',
     maskUpload: 'Charger masque',
     maskClear: 'Retirer',
-    exportHd: 'Télécharger PNG HD (Mosaïque)',
+    exportHd: 'Télécharger PNG HD 2x (Points)',
     exportUltra: 'Télécharger PNG Ultra 3x',
     reset: 'Réinitialiser',
   },
@@ -1065,6 +1065,48 @@ export default function App() {
   const flutedText = FLUTED_LABELS[locale];
   const oilText = OIL_LABELS[locale];
   const fluidText = FLUID_LABELS[locale];
+  const uiText =
+    locale === 'en'
+      ? {
+          homeTitle: 'Home / Change photo',
+          cameraCta: 'Camera',
+          galleryLabel: 'Gallery',
+          switchLangTitle: 'Switch language (ES / EN / FR)',
+          maskPrefix: 'Mask',
+          exportTab: 'Export',
+          exportHeading: 'Export & Share',
+          dockExpandAria: 'Expand or collapse panel',
+          framesLabel: 'Frames',
+          reset: 'Reset',
+          units: { cols: 'cols', lines: 'lines', layers: 'layers', dist: 'Dist.', ribs: 'ribs' },
+        }
+      : locale === 'fr'
+        ? {
+            homeTitle: 'Accueil / Changer photo',
+            cameraCta: 'Caméra',
+            galleryLabel: 'Galerie',
+            switchLangTitle: 'Changer de langue (ES / EN / FR)',
+            maskPrefix: 'Masque',
+            exportTab: 'Exporter',
+            exportHeading: 'Exporter et Partager',
+            dockExpandAria: 'Déplier ou replier le panneau',
+            framesLabel: 'Cadres',
+            reset: 'Réinitialiser',
+            units: { cols: 'col.', lines: 'lignes', layers: 'couches', dist: 'Dist.', ribs: 'cannelures' },
+          }
+        : {
+            homeTitle: 'Inicio / Cambiar foto',
+            cameraCta: 'Cámara',
+            galleryLabel: 'Galería',
+            switchLangTitle: 'Cambiar idioma (ES / EN / FR)',
+            maskPrefix: 'Máscara',
+            exportTab: 'Exportar',
+            exportHeading: 'Exportar y Compartir',
+            dockExpandAria: 'Expandir o contraer panel',
+            framesLabel: 'Marcos',
+            reset: 'Restablecer',
+            units: { cols: 'col.', lines: 'líneas', layers: 'capas', dist: 'Dist.', ribs: 'estrías' },
+          };
 
   // LolyLine-style Welcome Landing & Collapsible Dock state
   const [showLanding, setShowLanding] = useState<boolean>(false);
@@ -1238,6 +1280,7 @@ export default function App() {
     const empty = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
     flutedMaskRef.current = empty;
     setFlutedMaskVersion((v) => v + 1);
+    setFlutedConfig((prev) => (prev.focusClear > 0 ? { ...prev, focusClear: 0 } : prev));
   }, []);
 
   const handleAddFluidDrop = useCallback((point: FluidDropPoint) => {
@@ -1576,20 +1619,20 @@ export default function App() {
   const handlePickCamera = useCallback(async () => {
     const nativeDataUrl = await pickPhotoNativeOrNull('CAMERA');
     if (nativeDataUrl) {
-      loadDataUrlImage(nativeDataUrl, 'Camera');
+      loadDataUrlImage(nativeDataUrl, uiText.cameraCta);
       return;
     }
     cameraInputRef.current?.click();
-  }, [loadDataUrlImage]);
+  }, [loadDataUrlImage, uiText.cameraCta]);
 
   const handlePickGallery = useCallback(async () => {
     const nativeDataUrl = await pickPhotoNativeOrNull('PHOTOS');
     if (nativeDataUrl) {
-      loadDataUrlImage(nativeDataUrl, 'Gallery');
+      loadDataUrlImage(nativeDataUrl, uiText.galleryLabel);
       return;
     }
     galleryInputRef.current?.click();
-  }, [loadDataUrlImage]);
+  }, [loadDataUrlImage, uiText.galleryLabel]);
 
   useEffect(() => {
     if (!loadedImage) return;
@@ -1881,7 +1924,7 @@ export default function App() {
                 <div>
                   <h1 className="text-lg font-bold tracking-tight text-white">PopPet Studio</h1>
                   <p className="text-[11px] text-[#9aa2b8]">
-                    Low Poly · {dotText.engineLabel} · {s.modePbn} · 100% On-Device
+                    Poly · {dotText.engineLabel} · {scanText.engineLabel} · {echoText.engineLabel} · {fluidText.engineLabel} · {flutedText.engineLabel} · {oilText.engineLabel}
                   </p>
                 </div>
               </div>
@@ -1904,7 +1947,7 @@ export default function App() {
                 className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold shadow-md hover:bg-[#286b47] transition-colors cursor-pointer"
               >
                 <Camera className="w-4 h-4 text-[#1fd88a]" />
-                <span>Cámara</span>
+                <span>{uiText.cameraCta}</span>
               </button>
               <button
                 type="button"
@@ -1960,7 +2003,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowLanding(true)}
-              title="Inicio / Cambiar foto"
+              title={uiText.homeTitle}
               className="p-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] hover:border-[#5fa4f9] text-[#f0f2f8] cursor-pointer"
             >
               <Home className="w-4 h-4 text-[#5fa4f9]" />
@@ -1970,9 +2013,9 @@ export default function App() {
             </span>
             <span className="hidden xl:inline-flex items-center px-2 py-0.5 rounded-md bg-[#0e111a] border border-[#2b334b] font-mono-num text-[11px] text-[#5fa4f9] whitespace-nowrap shrink-0">
               {engineMode === 'dots'
-                ? `${dotOptions.cols}× · ${dotOptions.silhouetteMode}`
+                ? `${dotOptions.cols}× · ${dotText.modes[dotOptions.silhouetteMode].name}`
                 : engineMode === 'scanline'
-                  ? `${scanlineOptions.lineCount} ln · ${scanlineOptions.reliefHeight}px`
+                  ? `${scanlineOptions.lineCount} ${uiText.units.lines} · ${scanlineOptions.reliefHeight}px`
                   : engineMode === 'echo'
                     ? `${echoOptions.layerCount}× · ${echoOptions.echoAngle}°`
                     : engineMode === 'fluid'
@@ -2007,8 +2050,11 @@ export default function App() {
                 <button
                   key={mKey}
                   type="button"
-                  onClick={() => handleSelectEngineMode(mKey)}
-                  className={`px-1 sm:px-2.5 py-1 rounded-md text-[9.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  onClick={(e) => {
+                    handleSelectEngineMode(mKey);
+                    e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                  }}
+                  className={`px-1.5 sm:px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]/60'
                       : 'text-[#9aa2b8] hover:text-white'
@@ -2029,7 +2075,7 @@ export default function App() {
               }`}
             >
               <Frame className="w-3 h-3" />
-              <span>{locale === 'en' ? 'Frames' : locale === 'fr' ? 'Cadres' : 'Marcos'}</span>
+              <span>{uiText.framesLabel}</span>
             </button>
           </div>
 
@@ -2085,7 +2131,8 @@ export default function App() {
               onClick={() =>
                 setLocale((prev) => (prev === 'es' ? 'en' : prev === 'en' ? 'fr' : 'es'))
               }
-              className="px-2 py-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] text-[10px] font-bold uppercase text-[#f0f2f8] cursor-pointer"
+              title={uiText.switchLangTitle}
+              className="px-2 py-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] hover:border-[#5fa4f9] text-[10px] font-bold uppercase text-[#f0f2f8] cursor-pointer"
             >
               {locale}
             </button>
@@ -2093,8 +2140,8 @@ export default function App() {
         </header>
 
         {/* Interactive Canvas Stage */}
-        <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-2 sm:p-4 overflow-y-auto relative">
-          <div className="w-full max-w-[680px] flex flex-col items-center justify-center">
+        <div className="flex-1 min-h-0 flex flex-col items-center p-2 sm:p-4 overflow-y-auto relative">
+          <div className="w-full max-w-[680px] flex flex-col items-center justify-center my-auto">
             {frameView ? (
               <FrameWallPreview
                 renderMaster={renderMasterArtwork}
@@ -2245,15 +2292,15 @@ export default function App() {
             <div className="w-full mt-2 flex items-center justify-between text-[11px] text-[#9aa2b8] px-1">
               <span>
                 {engineMode === 'dots'
-                  ? `${imageLabel} · ${dotOptions.cols} cols · ${dotText.modes[dotOptions.silhouetteMode].name}`
+                  ? `${imageLabel} · ${dotOptions.cols} ${uiText.units.cols} · ${dotText.modes[dotOptions.silhouetteMode].name}`
                   : engineMode === 'scanline'
-                    ? `${imageLabel} · ${scanlineOptions.lineCount} lines · ${scanlineOptions.reliefHeight}px`
+                    ? `${imageLabel} · ${scanlineOptions.lineCount} ${uiText.units.lines} · ${scanlineOptions.reliefHeight}px`
                     : engineMode === 'echo'
-                      ? `${imageLabel} · ${echoOptions.layerCount} layers · ${echoOptions.echoAngle}°`
+                      ? `${imageLabel} · ${echoOptions.layerCount} ${uiText.units.layers} · ${echoOptions.echoAngle}°`
                       : engineMode === 'fluid'
-                        ? `${imageLabel} · ${fluidOptions.distortion} dist · ${fluidOptions.dropOrigins.length} ${fluidText.dropsLabel.toLowerCase()}`
+                        ? `${imageLabel} · ${uiText.units.dist} ${fluidOptions.distortion} · ${fluidOptions.dropOrigins.length}/5 ${fluidText.dropsLabel.toLowerCase()}`
                         : engineMode === 'fluted'
-                          ? `${imageLabel} · ${flutedConfig.ribCount} ribs · ${flutedText.grades[flutedConfig.grade]}`
+                          ? `${imageLabel} · ${flutedConfig.ribCount} ${uiText.units.ribs} · ${flutedText.grades[flutedConfig.grade]}`
                           : engineMode === 'oil'
                             ? `${imageLabel} · ${oilText.palettes[oilConfig.palette]} · ${oilConfig.strokeScale.toFixed(2)}×`
                             : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}${
@@ -2287,59 +2334,60 @@ export default function App() {
         } lg:max-h-none lg:h-full`}
       >
         {/* Dock Tab Bar + Expand Toggle on Mobile */}
-        <div className="flex items-center justify-between gap-1 px-2 py-1.5 bg-[#0b0d13] border-b border-[#2b334b] shrink-0">
+        <div className="flex items-center justify-between gap-1 px-1.5 py-1.5 bg-[#0b0d13] border-b border-[#2b334b] shrink-0">
           <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1">
             {(
               engineMode === 'dots'
                 ? [
-                    { id: 'dots', label: dotText.tabLabel, icon: <CircleDot className="w-3.5 h-3.5" /> },
-                    { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
-                    { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                    { id: 'dots', label: dotText.tabLabel, icon: <CircleDot className="w-3.5 h-3.5 shrink-0" /> },
+                    { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
+                    { id: 'export', label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
                   ]
                 : engineMode === 'scanline'
                   ? [
-                      { id: 'scanline', label: scanText.tabLabel, icon: <Waves className="w-3.5 h-3.5" /> },
-                      { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
-                      { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                      { id: 'scanline', label: scanText.tabLabel, icon: <Waves className="w-3.5 h-3.5 shrink-0" /> },
+                      { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
+                      { id: 'export', label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
                     ]
                   : engineMode === 'echo'
                     ? [
-                        { id: 'echo', label: echoText.tabLabel, icon: <Layers className="w-3.5 h-3.5" /> },
-                        { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
-                        { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                        { id: 'echo', label: echoText.tabLabel, icon: <Layers className="w-3.5 h-3.5 shrink-0" /> },
+                        { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
+                        { id: 'export', label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
                       ]
                     : engineMode === 'fluid'
                       ? [
-                          { id: 'fluid', label: fluidText.tabLabel, icon: <Droplets className="w-3.5 h-3.5" /> },
-                          { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
-                          { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                          { id: 'fluid', label: fluidText.tabLabel, icon: <Droplets className="w-3.5 h-3.5 shrink-0" /> },
+                          { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
+                          { id: 'export', label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
                         ]
                       : engineMode === 'fluted'
                         ? [
-                            { id: 'fluted', label: flutedText.tabLabel, icon: <Columns3 className="w-3.5 h-3.5" /> },
-                            { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
-                            { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                            { id: 'fluted', label: flutedText.tabLabel, icon: <Columns3 className="w-3.5 h-3.5 shrink-0" /> },
+                            { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
+                            { id: 'export', label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
                           ]
                         : engineMode === 'oil'
                           ? [
-                              { id: 'oil', label: oilText.tabLabel, icon: <Brush className="w-3.5 h-3.5" /> },
-                              { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
-                              { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
+                              { id: 'oil', label: oilText.tabLabel, icon: <Brush className="w-3.5 h-3.5 shrink-0" /> },
+                              { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
+                              { id: 'export', label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
                             ]
                           : [
-                        { id: 'brushes', label: s.tabBrushes, icon: <Sparkles className="w-3.5 h-3.5" /> },
-                        { id: 'geometry', label: s.tabGeometry, icon: <Sliders className="w-3.5 h-3.5" /> },
-                        { id: 'color', label: s.tabColor, icon: <Palette className="w-3.5 h-3.5" /> },
-                        { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5" /> },
-                        { id: 'export', label: 'Export', icon: <Download className="w-3.5 h-3.5" /> },
-                      ]
+                              { id: 'brushes', label: s.tabBrushes, icon: <Sparkles className="w-3 h-3 shrink-0" /> },
+                              { id: 'geometry', label: s.tabGeometry, icon: <Sliders className="w-3 h-3 shrink-0" /> },
+                              { id: 'color', label: s.tabColor, icon: <Palette className="w-3 h-3 shrink-0" /> },
+                              { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3 h-3 shrink-0" /> },
+                              { id: 'export', label: uiText.exportTab, icon: <Download className="w-3 h-3 shrink-0" /> },
+                            ]
             ).map((tab) => {
               const active = dockTab === tab.id;
+              const isPolyTabs = engineMode === 'poly';
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => {
+                  onClick={(e) => {
                     const nextTab = tab.id as DockTab;
                     setDockTab(nextTab);
                     if (nextTab === 'frames') {
@@ -2347,8 +2395,13 @@ export default function App() {
                     } else if (nextTab !== 'export') {
                       setFrameView(false);
                     }
+                    e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                   }}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`flex items-center justify-center rounded-lg font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    isPolyTabs
+                      ? 'flex-1 gap-1 px-1 py-1.5 text-[10px]'
+                      : 'flex-1 gap-1.5 px-2.5 py-1.5 text-[11px]'
+                  } ${
                     active
                       ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
                       : 'text-[#9aa2b8] hover:text-white bg-[#141822] border border-transparent'
@@ -2365,7 +2418,7 @@ export default function App() {
             type="button"
             onClick={() => setDockExpanded((v) => !v)}
             className="lg:hidden p-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] text-[#9aa2b8] hover:text-white cursor-pointer"
-            aria-label="Expandir o contraer panel"
+            aria-label={uiText.dockExpandAria}
           >
             {dockExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
           </button>
@@ -2391,7 +2444,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setOilConfig(IMPASTO_OIL_CONFIG)}
+                    onClick={() => {
+                      setOilConfig(IMPASTO_OIL_CONFIG);
+                      setOilBrushTransparency(0.85);
+                    }}
                     className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
                   >
                     {oilText.reset}
@@ -2444,7 +2500,7 @@ export default function App() {
 
               {/* Eyes / Detail Selector Brush */}
               <div className="rounded-lg bg-[#141822] border border-[#2b334b] p-2.5 space-y-2">
-                <div className="flex items-center justify-between gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <button
                     type="button"
                     onClick={() => setOilBrushActive((v) => !v)}
@@ -2540,7 +2596,7 @@ export default function App() {
                     step={0.02}
                     value={oilBrushTransparency}
                     onChange={(e) => setOilBrushTransparency(Number(e.target.value))}
-                    className="loly-slider"
+                    className="loly-slider loly-slider-green"
                   />
                 </div>
 
@@ -2722,7 +2778,11 @@ export default function App() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setFlutedConfig(FLUTED_GLASS_CONFIG)}
+                  onClick={() => {
+                    setFlutedConfig(FLUTED_GLASS_CONFIG);
+                    setFlutedBrushTransparency(0.95);
+                    handleClearFlutedMask();
+                  }}
                   className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
                 >
                   {flutedText.reset}
@@ -2731,7 +2791,7 @@ export default function App() {
 
               {/* Transparency Brush Card */}
               <div className="rounded-lg bg-[#141822] border border-[#2b334b] p-2.5 space-y-2">
-                <div className="flex items-center justify-between gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <button
                     type="button"
                     onClick={() => setFlutedBrushActive((v) => !v)}
@@ -2827,7 +2887,7 @@ export default function App() {
                     step={0.02}
                     value={flutedBrushTransparency}
                     onChange={(e) => setFlutedBrushTransparency(Number(e.target.value))}
-                    className="loly-slider"
+                    className="loly-slider loly-slider-green"
                   />
                 </div>
 
@@ -2846,7 +2906,11 @@ export default function App() {
                         focalOrigin: prev.focalOrigin,
                       }))
                     }
-                    className="py-1.5 px-2 rounded-lg border bg-[#141822] border-[#2b334b] hover:border-[#5fa4f9] text-[10.5px] font-semibold text-white transition-all cursor-pointer"
+                    className={`py-1.5 px-2 rounded-lg border text-[10.5px] font-semibold transition-all cursor-pointer ${
+                      flutedConfig.grade === 'editorial-cyan' && flutedConfig.profile === 'cylinder'
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white hover:border-[#5fa4f9]/60'
+                    }`}
                   >
                     {flutedText.presetEditorial}
                   </button>
@@ -2867,7 +2931,11 @@ export default function App() {
                         chromaticShift: 0.22,
                       }))
                     }
-                    className="py-1.5 px-2 rounded-lg border bg-[#141822] border-[#2b334b] hover:border-[#5fa4f9] text-[10.5px] font-semibold text-white transition-all cursor-pointer"
+                    className={`py-1.5 px-2 rounded-lg border text-[10.5px] font-semibold transition-all cursor-pointer ${
+                      flutedConfig.grade === 'original' && flutedConfig.profile === 'reeded'
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white hover:border-[#5fa4f9]/60'
+                    }`}
                   >
                     {flutedText.presetLens}
                   </button>
@@ -2883,12 +2951,16 @@ export default function App() {
                         gradientOpacity: 0.97,
                         refractionShift: 42,
                         ribShading: 0.58,
-                        focusClear: 0.46,
+                        focusClear: 0,
                         filmGrain: 0.4,
                         chromaticShift: 0.14,
                       }))
                     }
-                    className="py-1.5 px-2 rounded-lg border bg-[#141822] border-[#2b334b] hover:border-[#5fa4f9] text-[10.5px] font-semibold text-white transition-all cursor-pointer"
+                    className={`py-1.5 px-2 rounded-lg border text-[10.5px] font-semibold transition-all cursor-pointer ${
+                      flutedConfig.grade === 'silver-noir' && flutedConfig.profile === 'cylinder'
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white hover:border-[#5fa4f9]/60'
+                    }`}
                   >
                     {flutedText.presetNoir}
                   </button>
@@ -2930,7 +3002,7 @@ export default function App() {
                         key={gr}
                         type="button"
                         onClick={() => handleFlutedConfigChange({ grade: gr })}
-                        className={`py-1.5 px-1.5 rounded-lg border text-[10.5px] font-semibold truncate transition-all cursor-pointer ${
+                        className={`py-1.5 px-1 rounded-lg border text-[10px] font-semibold truncate transition-all cursor-pointer ${
                           active
                             ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
                             : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
@@ -3182,7 +3254,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setFluidOptions(DEFAULT_FLUID_OPTIONS)}
+                    onClick={() => {
+                      setFluidOptions(DEFAULT_FLUID_OPTIONS);
+                      setFluidAnimate(false);
+                    }}
                     className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
                   >
                     {fluidText.reset}
@@ -3396,7 +3471,7 @@ export default function App() {
                   onChange={(e) =>
                     handleFluidOptionsChange({ transparency: Number(e.target.value) })
                   }
-                  className="loly-slider"
+                  className="loly-slider loly-slider-green"
                 />
               </div>
 
@@ -3522,7 +3597,7 @@ export default function App() {
                   onChange={(e) =>
                     handleEchoOptionsChange({ frontPhotoMix: Number(e.target.value) })
                   }
-                  className="loly-slider"
+                  className="loly-slider loly-slider-green"
                 />
               </div>
 
@@ -3719,7 +3794,7 @@ export default function App() {
                         onClick={() =>
                           handleEchoOptionsChange({ bgTop: bg.top, bgBottom: bg.bottom })
                         }
-                        title={bg.label}
+                        title={bg.labels[locale]}
                         className={`w-5 h-5 rounded-full border cursor-pointer ${
                           echoOptions.bgTop === bg.top && echoOptions.bgBottom === bg.bottom
                             ? 'ring-2 ring-[#5fa4f9] border-white'
@@ -3735,7 +3810,7 @@ export default function App() {
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10.5px] text-[#9aa2b8] truncate">
-                    {externalMaskLabel ? `Mask: ${externalMaskLabel}` : echoText.maskLabel}
+                    {externalMaskLabel ? `${uiText.maskPrefix}: ${externalMaskLabel}` : echoText.maskLabel}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
@@ -3789,7 +3864,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setScanlineOptions(DEFAULT_SCANLINE_OPTIONS)}
+                    onClick={() => {
+                      setScanlineOptions(DEFAULT_SCANLINE_OPTIONS);
+                      setScanlineAnimate(false);
+                    }}
                     className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
                   >
                     {scanText.reset}
@@ -4012,7 +4090,7 @@ export default function App() {
                       key={bg.color}
                       type="button"
                       onClick={() => handleScanlineOptionsChange({ bgColor: bg.color })}
-                      title={bg.label}
+                      title={bg.labels[locale]}
                       className={`w-5 h-5 rounded-full border cursor-pointer ${
                         scanlineOptions.bgColor === bg.color
                           ? 'ring-2 ring-[#5fa4f9] border-white'
@@ -4033,10 +4111,12 @@ export default function App() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setDotOptions(DEFAULT_DOT_OPTIONS);
-                    setExternalMaskLabel(null);
-                  }}
+                  onClick={() =>
+                    setDotOptions((prev) => ({
+                      ...DEFAULT_DOT_OPTIONS,
+                      externalMask: prev.externalMask,
+                    }))
+                  }
                   className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
                 >
                   {dotText.reset}
@@ -4290,7 +4370,7 @@ export default function App() {
                         key={bg.color}
                         type="button"
                         onClick={() => handleDotOptionsChange({ bgColor: bg.color })}
-                        title={bg.label}
+                        title={bg.labels[locale]}
                         className={`w-5 h-5 rounded-full border cursor-pointer ${
                           dotOptions.bgColor === bg.color
                             ? 'ring-2 ring-[#5fa4f9] border-white'
@@ -4304,7 +4384,7 @@ export default function App() {
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10.5px] text-[#9aa2b8] truncate">
-                    {externalMaskLabel ? `Mask: ${externalMaskLabel}` : dotText.maskLabel}
+                    {externalMaskLabel ? `${uiText.maskPrefix}: ${externalMaskLabel}` : dotText.maskLabel}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
@@ -4335,7 +4415,7 @@ export default function App() {
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
-                  {s.tabBrushes}
+                  Poly · {s.tabBrushes}
                 </span>
                 <div className="flex items-center gap-1">
                   <button
@@ -4371,12 +4451,12 @@ export default function App() {
               </div>
 
               {/* 3 Brush Tools */}
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-3 gap-1">
                 {(
                   [
-                    { id: 'detail', label: s.brushDetail, icon: <Sparkles className="w-3.5 h-3.5" /> },
-                    { id: 'simplify', label: s.brushSimplify, icon: <Eraser className="w-3.5 h-3.5" /> },
-                    { id: 'unifyBg', label: s.brushUnifyBg, icon: <Layers className="w-3.5 h-3.5" /> },
+                    { id: 'detail', label: s.brushDetailHint, icon: <Sparkles className="w-3 h-3 shrink-0" /> },
+                    { id: 'simplify', label: s.brushSimplify, icon: <Eraser className="w-3 h-3 shrink-0" /> },
+                    { id: 'unifyBg', label: s.brushUnifyBg, icon: <Layers className="w-3 h-3 shrink-0" /> },
                   ] as { id: BrushTool; label: string; icon: React.ReactNode }[]
                 ).map((tool) => {
                   const active = brushTool === tool.id;
@@ -4385,7 +4465,7 @@ export default function App() {
                       key={tool.id}
                       type="button"
                       onClick={() => setBrushTool(tool.id)}
-                      className={`py-2 px-2 rounded-lg border text-[11px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                      className={`py-2 px-1.5 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                         active
                           ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
                           : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
@@ -4443,7 +4523,7 @@ export default function App() {
                   type="range"
                   min={250}
                   max={2200}
-                  step={50}
+                  step={25}
                   value={params.density}
                   onChange={(e) => handleParamsChange({ density: Number(e.target.value) })}
                   className="loly-slider"
@@ -4536,19 +4616,31 @@ export default function App() {
 
           {dockTab === 'geometry' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
-                  {s.tabGeometry}
+                  Poly · {s.tabGeometry}
                 </span>
-                <span className="font-mono-num text-[11px] text-[#9aa2b8]">
-                  {triangles.length} {s.trianglesUnit}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono-num text-[10.5px] text-[#9aa2b8]">
+                    {triangles.length} {s.trianglesUnit}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setParams(DEFAULT_PARAMS);
+                      setPolyStyle('color');
+                    }}
+                    className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                  >
+                    {uiText.reset}
+                  </button>
+                </div>
               </div>
 
               <div>
                 <div className="flex justify-between text-[11px] mb-1">
                   <span className="text-[#9aa2b8]">{s.densityLabel}</span>
-                  <span className="font-mono-num font-semibold text-white">{params.density}</span>
+                  <span className="font-mono-num font-semibold text-white">{params.density} pts</span>
                 </div>
                 <input
                   type="range"
@@ -4643,9 +4735,9 @@ export default function App() {
                 </div>
 
                 {mode === 'pbn' && (
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] text-[#9aa2b8]">{s.pbnColorsLabel}</span>
-                    <div className="flex gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                       {([12, 16, 20] as const).map((cnt) => (
                         <button
                           key={cnt}
@@ -4681,7 +4773,7 @@ export default function App() {
           {dockTab === 'color' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-2.5">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9] block">
-                {s.paletteLabel}
+                Poly · {s.paletteLabel}
               </span>
               <div className="grid grid-cols-2 gap-2">
                 {PALETTE_ORDER.map((palId) => {
@@ -4719,7 +4811,7 @@ export default function App() {
                 <div className="pt-2.5 border-t border-[#2b334b] space-y-1">
                   <div className="flex justify-between text-[11px]">
                     <span className="text-white font-semibold">{s.paletteOpacityLabel}</span>
-                    <span className="font-mono-num font-semibold text-[#5fa4f9]">
+                    <span className="font-mono-num font-semibold text-[#1fd88a]">
                       {params.paletteOpacity ?? 72}%
                     </span>
                   </div>
@@ -4732,7 +4824,7 @@ export default function App() {
                     onChange={(e) =>
                       handleParamsChange({ paletteOpacity: Number(e.target.value) })
                     }
-                    className="loly-slider"
+                    className="loly-slider loly-slider-green"
                   />
                   <div className="flex justify-between text-[10px] text-[#9aa2b8]">
                     <span>{s.paletteOpacityLow}</span>
@@ -4745,9 +4837,22 @@ export default function App() {
 
           {dockTab === 'frames' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9] block">
-                {s.multiframeGridLabel}
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {s.multiframeGridLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFrameGridId('3x1');
+                    setGutterPercent(3.0);
+                    setFrameFinish('oak');
+                  }}
+                  className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                >
+                  {uiText.reset}
+                </button>
+              </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {(['2x1', '3x1', '2x2'] as FrameGridId[]).map((gId) => (
                   <button
@@ -4757,10 +4862,10 @@ export default function App() {
                       setFrameGridId(gId);
                       setFrameView(true);
                     }}
-                    className={`py-2 px-2 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                    className={`py-2 px-1.5 rounded-lg border text-[10.5px] font-semibold cursor-pointer ${
                       frameGridId === gId
                         ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
                     }`}
                   >
                     {t.frameGrids[gId]}
@@ -4786,21 +4891,24 @@ export default function App() {
                 />
               </div>
 
-              <div className="grid grid-cols-4 gap-1.5">
-                {(['oak', 'black', 'white', 'frameless'] as FrameFinish[]).map((fin) => (
-                  <button
-                    key={fin}
-                    type="button"
-                    onClick={() => setFrameFinish(fin)}
-                    className={`py-1.5 px-2 rounded-lg border text-[10px] font-semibold truncate cursor-pointer ${
-                      frameFinish === fin
-                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
-                    }`}
-                  >
-                    {t.frameFinishes[fin]}
-                  </button>
-                ))}
+              <div className="space-y-1.5 pt-1 border-t border-[#2b334b]">
+                <span className="text-[11px] text-[#9aa2b8] block">{s.frameFinishLabel}</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(['oak', 'black', 'white', 'frameless'] as FrameFinish[]).map((fin) => (
+                    <button
+                      key={fin}
+                      type="button"
+                      onClick={() => setFrameFinish(fin)}
+                      className={`py-1.5 px-2 rounded-lg border text-[10.5px] font-semibold cursor-pointer ${
+                        frameFinish === fin
+                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                          : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                      }`}
+                    >
+                      {t.frameFinishes[fin]}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -4808,7 +4916,7 @@ export default function App() {
           {dockTab === 'export' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#1fd88a] block">
-                Exportar y Compartir
+                {uiText.exportHeading}
               </span>
 
               {engineMode === 'dots' ? (
@@ -4823,13 +4931,13 @@ export default function App() {
                           downloadDotMosaicPng(loadedImage, workWidth, workHeight, dotOptions, 2)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
-                        <span>{dotText.exportHd}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                        <span className="truncate">{dotText.exportHd}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#1fd88a]" />
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
                     </button>
 
                     <button
@@ -4841,13 +4949,13 @@ export default function App() {
                           downloadDotMosaicPng(loadedImage, workWidth, workHeight, dotOptions, 3)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <CircleDot className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{dotText.exportUltra}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <CircleDot className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{dotText.exportUltra}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#f59f33]" />
+                      <Download className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
                     </button>
 
                     <button
@@ -4865,13 +4973,13 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
-                        <span>{s.storyExportBtn}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                        <span className="truncate">{s.storyExportBtn}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
                     </button>
 
                     <button
@@ -4891,13 +4999,13 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadMultiFramePdf}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
                     </button>
                   </div>
                 </div>
@@ -4913,13 +5021,13 @@ export default function App() {
                           downloadSilhouetteEchoPng(loadedImage, workWidth, workHeight, echoOptions, 2)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
-                        <span>{echoText.exportHd}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                        <span className="truncate">{echoText.exportHd}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#1fd88a]" />
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
                     </button>
 
                     <button
@@ -4931,13 +5039,13 @@ export default function App() {
                           downloadSilhouetteEchoPng(loadedImage, workWidth, workHeight, echoOptions, 3)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Layers className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{echoText.exportUltra}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Layers className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{echoText.exportUltra}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#f59f33]" />
+                      <Download className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
                     </button>
 
                     <button
@@ -4955,13 +5063,13 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
-                        <span>{s.storyExportBtn}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                        <span className="truncate">{s.storyExportBtn}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
                     </button>
 
                     <button
@@ -4981,13 +5089,13 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadMultiFramePdf}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
                     </button>
                   </div>
                 </div>
@@ -5003,13 +5111,13 @@ export default function App() {
                           downloadImpastoOilPng(loadedImage, workWidth, workHeight, oilConfig, 2, oilDetailMaskRef.current, BRUSH_GRID_SIZE, oilBrushTransparency)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
-                        <span>{oilText.exportHd}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                        <span className="truncate">{oilText.exportHd}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#1fd88a]" />
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
                     </button>
 
                     <button
@@ -5021,13 +5129,13 @@ export default function App() {
                           downloadImpastoOilPng(loadedImage, workWidth, workHeight, oilConfig, 3, oilDetailMaskRef.current, BRUSH_GRID_SIZE, oilBrushTransparency)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Brush className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{oilText.exportUltra}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Brush className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{oilText.exportUltra}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#f59f33]" />
+                      <Download className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
                     </button>
 
                     <button
@@ -5048,13 +5156,13 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
-                        <span>{s.storyExportBtn}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                        <span className="truncate">{s.storyExportBtn}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
                     </button>
 
                     <button
@@ -5074,13 +5182,13 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadMultiFramePdf}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
                     </button>
                   </div>
                 </div>
@@ -5096,13 +5204,13 @@ export default function App() {
                           downloadFlutedGlassPng(loadedImage, workWidth, workHeight, flutedConfig, 2, flutedMaskRef.current, BRUSH_GRID_SIZE, flutedBrushTransparency)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
-                        <span>{flutedText.exportHd}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                        <span className="truncate">{flutedText.exportHd}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#1fd88a]" />
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
                     </button>
 
                     <button
@@ -5114,13 +5222,13 @@ export default function App() {
                           downloadFlutedGlassPng(loadedImage, workWidth, workHeight, flutedConfig, 3, flutedMaskRef.current, BRUSH_GRID_SIZE, flutedBrushTransparency)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Columns3 className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{flutedText.exportUltra}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Columns3 className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{flutedText.exportUltra}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#f59f33]" />
+                      <Download className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
                     </button>
 
                     <button
@@ -5141,13 +5249,13 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
-                        <span>{s.storyExportBtn}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                        <span className="truncate">{s.storyExportBtn}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
                     </button>
 
                     <button
@@ -5167,13 +5275,13 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadMultiFramePdf}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
                     </button>
                   </div>
                 </div>
@@ -5189,13 +5297,13 @@ export default function App() {
                           downloadGlassWarpPng(loadedImage, workWidth, workHeight, fluidOptions, 2)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
-                        <span>{fluidText.exportHd}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                        <span className="truncate">{fluidText.exportHd}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#1fd88a]" />
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
                     </button>
 
                     <button
@@ -5207,13 +5315,13 @@ export default function App() {
                           downloadGlassWarpPng(loadedImage, workWidth, workHeight, fluidOptions, 3)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Droplets className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{fluidText.exportUltra}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Droplets className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{fluidText.exportUltra}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#f59f33]" />
+                      <Download className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
                     </button>
 
                     <button
@@ -5231,13 +5339,13 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
-                        <span>{s.storyExportBtn}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                        <span className="truncate">{s.storyExportBtn}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
                     </button>
 
                     <button
@@ -5257,13 +5365,13 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadMultiFramePdf}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
                     </button>
                   </div>
                 </div>
@@ -5279,13 +5387,13 @@ export default function App() {
                           downloadScanlinePng(loadedImage, workWidth, workHeight, scanlineOptions, 2)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
-                        <span>{scanText.exportHd}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                        <span className="truncate">{scanText.exportHd}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#1fd88a]" />
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
                     </button>
 
                     <button
@@ -5297,13 +5405,13 @@ export default function App() {
                           downloadScanlinePng(loadedImage, workWidth, workHeight, scanlineOptions, 3)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Waves className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{scanText.exportUltra}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Waves className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{scanText.exportUltra}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#f59f33]" />
+                      <Download className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
                     </button>
 
                     <button
@@ -5321,13 +5429,13 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
-                        <span>{s.storyExportBtn}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                        <span className="truncate">{s.storyExportBtn}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#5fa4f9]" />
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
                     </button>
 
                     <button
@@ -5347,19 +5455,19 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadMultiFramePdf}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
                     </button>
                   </div>
                 </div>
               ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2">
                     <button
                       type="button"
                       disabled={exportBusyKey !== null}
@@ -5368,10 +5476,13 @@ export default function App() {
                           downloadPreviewPng(triangles, workWidth, workHeight, mode, params.showMesh)
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a]" />
-                      <span className="truncate">{s.freePreviewBtn}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                        <span className="truncate">{s.freePreviewBtn}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
                     </button>
 
                     <button
@@ -5389,14 +5500,14 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9]" />
-                      <span className="truncate">{s.storyExportBtn}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                        <span className="truncate">{s.storyExportBtn}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
                     </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-1.5 pt-1">
                     <button
                       type="button"
                       disabled={exportBusyKey !== null}
@@ -5405,13 +5516,13 @@ export default function App() {
                           downloadMasterSvg(triangles, workWidth, workHeight, mode, params.showMesh)
                         )
                       }
-                      className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-bold text-white flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Layers className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{t.modal.downloadSvg}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Layers className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadSvg}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
                     </button>
 
                     <button
@@ -5428,26 +5539,26 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-xs font-bold text-white flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <ImageIcon className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{t.modal.downloadPng300}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadPng300}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                      <Download className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
                     </button>
 
                     <button
                       type="button"
                       disabled={exportBusyKey !== null}
                       onClick={() => void runExport('pbn', handleExportPbnPdf)}
-                      className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-bold text-white flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <FileText className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{t.modal.downloadPbnPdf}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <FileText className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadPbnPdf}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
                     </button>
 
                     <button
@@ -5466,16 +5577,16 @@ export default function App() {
                           )
                         )
                       }
-                      className="py-2 px-3 rounded-lg bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-semibold text-white flex items-center justify-between cursor-pointer"
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-bold text-white flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Frame className="w-3.5 h-3.5 text-[#f59f33]" />
-                        <span>{t.modal.downloadMultiFramePdf}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadMultiFramePdf}</span>
                       </span>
-                      <Download className="w-3.5 h-3.5 text-[#9aa2b8]" />
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
                     </button>
                   </div>
-                </>
+                </div>
               )}
 
               {/* Native Store Billing (Google Play / Amazon Appstore) + Legal Links */}
