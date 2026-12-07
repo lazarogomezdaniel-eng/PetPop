@@ -1099,7 +1099,8 @@ export function compositeImpastoLayers(
   maskSize: number,
   detailStrength: number,
   scratchMaskCanvas?: HTMLCanvasElement,
-  scratchMaskedDetailCanvas?: HTMLCanvasElement
+  scratchMaskedDetailCanvas?: HTMLCanvasElement,
+  brushTransparency = 0.85
 ): void {
   const ctx = targetCanvas.getContext('2d');
   if (!ctx) return;
@@ -1109,7 +1110,8 @@ export function compositeImpastoLayers(
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(baseCanvas, 0, 0, w, h);
 
-  if (!detailMask || detailMask.length === 0 || detailStrength <= 0.01) return;
+  const opacity = clamp(brushTransparency, 0, 1);
+  if (!detailMask || detailMask.length === 0 || detailStrength <= 0.01 || opacity <= 0.005) return;
 
   // Quick check if mask has any non-zero pixels
   let hasAny = false;
@@ -1131,7 +1133,7 @@ export function compositeImpastoLayers(
 
   const mImg = mCtx.createImageData(maskSize, maskSize);
   const md = mImg.data;
-  const maxAlpha = clamp(0.42 + detailStrength * 0.56, 0.42, 0.98);
+  const maxAlpha = clamp(opacity, 0, 1);
   for (let i = 0; i < detailMask.length; i++) {
     const v = detailMask[i];
     if (v > 0.01) {
@@ -1173,7 +1175,8 @@ export function renderImpastoOilPreview(
   sourceImage: HTMLImageElement,
   config: ImpastoOilConfig = IMPASTO_OIL_CONFIG,
   detailMask?: Float32Array | null,
-  maskSize = 128
+  maskSize = 128,
+  brushTransparency = 0.85
 ): void {
   const w = canvas.width;
   const h = canvas.height;
@@ -1183,7 +1186,7 @@ export function renderImpastoOilPreview(
   renderImpastoBaseToCanvas(baseCanvas, sourceImage, config);
 
   let hasAny = false;
-  if (detailMask && detailMask.length > 0 && config.detailPrecision > 0.01) {
+  if (detailMask && detailMask.length > 0 && config.detailPrecision > 0.01 && brushTransparency > 0.005) {
     for (let i = 0; i < detailMask.length; i++) {
       if (detailMask[i] > 0.02) {
         hasAny = true;
@@ -1208,6 +1211,9 @@ export function renderImpastoOilPreview(
     detailCanvas,
     detailMask,
     maskSize,
-    config.detailPrecision
+    config.detailPrecision,
+    undefined,
+    undefined,
+    brushTransparency
   );
 }

@@ -20,6 +20,7 @@ interface ImpastoOilCanvasProps {
   brushActive: boolean;
   brushPolarity: BrushPolarity;
   brushRadiusNorm: number;
+  brushTransparency: number;
   showMask: boolean;
   onBrushStrokeEnd: () => void;
   showOriginal: boolean;
@@ -70,6 +71,7 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
   brushActive,
   brushPolarity,
   brushRadiusNorm,
+  brushTransparency,
   showMask,
   onBrushStrokeEnd,
   showOriginal,
@@ -132,7 +134,8 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
       maskSize,
       config.detailPrecision,
       scratchMaskCanvasRef.current,
-      scratchMaskedDetailRef.current
+      scratchMaskedDetailRef.current,
+      brushTransparency
     );
 
     if (splitCompare) {
@@ -160,6 +163,7 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
     config.detailPrecision,
     detailMaskRef,
     maskSize,
+    brushTransparency,
     showOriginal,
     splitCompare,
     splitPos,
@@ -467,12 +471,13 @@ export function downloadImpastoOilPng(
   config: ImpastoOilConfig,
   highResScale = 2,
   detailMask?: Float32Array | null,
-  maskSize = 128
+  maskSize = 128,
+  brushTransparency = 0.85
 ): void {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(workWidth * highResScale);
   canvas.height = Math.round(workHeight * highResScale);
-  renderImpastoOilPreview(canvas, sourceImage, config, detailMask, maskSize);
+  renderImpastoOilPreview(canvas, sourceImage, config, detailMask, maskSize, brushTransparency);
   exportCanvasNativeOrWeb(canvas, `poppet-oil-${highResScale}x-${Date.now()}.png`, 'save');
 }
 
@@ -483,7 +488,8 @@ export function downloadImpastoOilStoryPng(
   config: ImpastoOilConfig,
   signature: string,
   detailMask?: Float32Array | null,
-  maskSize = 128
+  maskSize = 128,
+  brushTransparency = 0.85
 ): void {
   const storyW = 1080;
   const storyH = 1920;
@@ -520,7 +526,7 @@ export function downloadImpastoOilStoryPng(
   const finalW = Math.round((finalH * workWidth) / Math.max(1, workHeight));
   artCanvas.width = finalW;
   artCanvas.height = finalH;
-  renderImpastoOilPreview(artCanvas, sourceImage, config, detailMask, maskSize);
+  renderImpastoOilPreview(artCanvas, sourceImage, config, detailMask, maskSize, brushTransparency);
 
   const dx = Math.round((storyW - finalW) / 2);
   const dy = Math.round((storyH - finalH) / 2) - 40;

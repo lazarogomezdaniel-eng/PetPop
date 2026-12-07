@@ -25,6 +25,8 @@ export interface GlassWarpOptions {
   waterSheen?: number;
   /** Dispersion cromatica optica RGB (0 - 1) */
   dispersion?: number;
+  /** Transparencia global del efecto fluido sobre la foto original (0 - 1) */
+  transparency?: number;
   /** De 1 a 5 puntos concentricos de gotas con fisica de interferencia de fluido real */
   dropOrigins?: FluidDropPoint[];
 }
@@ -108,6 +110,7 @@ export function renderGlassWarpEffect(
     preservation = 0.72,
     waterSheen = 0.30,
     dispersion = 0.06,
+    transparency = 0,
     dropOrigins = [
       { x: 0.500, y: 0.420, phaseOffset: 0.00 }
     ],
@@ -243,6 +246,7 @@ export function renderGlassWarpEffect(
   const interiorRatio = clamp(1.0 - preservation * 0.76, 0.16, 1.0);
   const chroma = dispersion * 0.14;
   const sheenStrength = waterSheen * 0.22 * Math.min(1.2, distortion / 16);
+  const effectAlpha = 1 - clamp(transparency, 0, 1);
 
   const outImg = wCtx.createImageData(w, h);
   const out = outImg.data;
@@ -269,6 +273,11 @@ export function renderGlassWarpEffect(
       }
 
       const p = idx * 4;
+      if (effectAlpha < 0.999) {
+        r = rgba[p] * (1 - effectAlpha) + r * effectAlpha;
+        g = rgba[p + 1] * (1 - effectAlpha) + g * effectAlpha;
+        b = rgba[p + 2] * (1 - effectAlpha) + b * effectAlpha;
+      }
       out[p] = r; out[p + 1] = g; out[p + 2] = b; out[p + 3] = 255;
     }
   }
