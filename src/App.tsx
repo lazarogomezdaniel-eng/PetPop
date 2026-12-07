@@ -540,6 +540,10 @@ const FLUTED_LABELS: Record<
     engineLabel: string;
     tabLabel: string;
     sectionTitle: string;
+    presetsLabel: string;
+    presetEditorial: string;
+    presetLens: string;
+    presetNoir: string;
     profileLabel: string;
     profiles: Record<FlutedProfileId, string>;
     gradeLabel: string;
@@ -563,6 +567,10 @@ const FLUTED_LABELS: Record<
     engineLabel: 'Vidrio',
     tabLabel: 'Vidrio',
     sectionTitle: 'Vidrio · Cristal Estriado',
+    presetsLabel: 'Estilos rápidos',
+    presetEditorial: 'Editorial',
+    presetLens: 'Lente 3D',
+    presetNoir: 'Noir',
     profileLabel: 'Perfil óptico',
     profiles: {
       cylinder: 'Cilindro',
@@ -593,6 +601,10 @@ const FLUTED_LABELS: Record<
     engineLabel: 'Fluted',
     tabLabel: 'Fluted',
     sectionTitle: 'Fluted · Editorial Glass',
+    presetsLabel: 'Quick presets',
+    presetEditorial: 'Editorial',
+    presetLens: '3D Lens',
+    presetNoir: 'Noir',
     profileLabel: 'Rib profile',
     profiles: {
       cylinder: 'Cylinder',
@@ -623,6 +635,10 @@ const FLUTED_LABELS: Record<
     engineLabel: 'Verre',
     tabLabel: 'Verre',
     sectionTitle: 'Verre · Verre Cannelé',
+    presetsLabel: 'Styles rapides',
+    presetEditorial: 'Éditorial',
+    presetLens: 'Lentille 3D',
+    presetNoir: 'Noir',
     profileLabel: 'Profil optique',
     profiles: {
       cylinder: 'Cylindre',
@@ -1811,10 +1827,10 @@ export default function App() {
             >
               <Home className="w-4 h-4 text-[#5fa4f9]" />
             </button>
-            <span className="hidden sm:inline font-bold text-sm tracking-tight text-white truncate">
+            <span className="hidden sm:inline font-bold text-sm tracking-tight text-white shrink-0">
               PopPet
             </span>
-            <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-[#0e111a] border border-[#2b334b] font-mono-num text-[11px] text-[#5fa4f9]">
+            <span className="hidden xl:inline-flex items-center px-2 py-0.5 rounded-md bg-[#0e111a] border border-[#2b334b] font-mono-num text-[11px] text-[#5fa4f9] whitespace-nowrap shrink-0">
               {engineMode === 'dots'
                 ? `${dotOptions.cols}× · ${dotOptions.silhouetteMode}`
                 : engineMode === 'scanline'
@@ -2452,6 +2468,67 @@ export default function App() {
                 </button>
               </div>
 
+              {/* Quick Editorial Presets */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] text-[#9aa2b8] block">{flutedText.presetsLabel}</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFlutedConfig((prev) => ({
+                        ...FLUTED_GLASS_CONFIG,
+                        focalOrigin: prev.focalOrigin,
+                      }))
+                    }
+                    className="py-1.5 px-2 rounded-lg border bg-[#141822] border-[#2b334b] hover:border-[#5fa4f9] text-[10.5px] font-semibold text-white transition-all cursor-pointer"
+                  >
+                    {flutedText.presetEditorial}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFlutedConfig((prev) => ({
+                        ...prev,
+                        profile: 'reeded',
+                        grade: 'original',
+                        ribCount: 15,
+                        streakLength: 56,
+                        gradientOpacity: 1,
+                        refractionShift: 62,
+                        ribShading: 0.42,
+                        focusClear: 0,
+                        filmGrain: 0.08,
+                        chromaticShift: 0.22,
+                      }))
+                    }
+                    className="py-1.5 px-2 rounded-lg border bg-[#141822] border-[#2b334b] hover:border-[#5fa4f9] text-[10.5px] font-semibold text-white transition-all cursor-pointer"
+                  >
+                    {flutedText.presetLens}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFlutedConfig((prev) => ({
+                        ...prev,
+                        profile: 'cylinder',
+                        grade: 'silver-noir',
+                        ribCount: 24,
+                        streakLength: 132,
+                        gradientOpacity: 0.96,
+                        refractionShift: 38,
+                        ribShading: 0.65,
+                        focusClear: 0.44,
+                        filmGrain: 0.42,
+                        chromaticShift: 0.14,
+                      }))
+                    }
+                    className="py-1.5 px-2 rounded-lg border bg-[#141822] border-[#2b334b] hover:border-[#5fa4f9] text-[10.5px] font-semibold text-white transition-all cursor-pointer"
+                  >
+                    {flutedText.presetNoir}
+                  </button>
+                </div>
+              </div>
+
               {/* Optical Profile Selector */}
               <div className="space-y-1.5">
                 <span className="text-[11px] text-[#9aa2b8] block">{flutedText.profileLabel}</span>
@@ -2548,7 +2625,7 @@ export default function App() {
                   <input
                     type="range"
                     min={0}
-                    max={120}
+                    max={220}
                     step={1}
                     value={flutedConfig.streakLength}
                     onChange={(e) =>
@@ -2584,14 +2661,14 @@ export default function App() {
                   <div className="flex justify-between text-[10.5px] mb-1">
                     <span className="text-[#9aa2b8]">{flutedText.refractionShift}</span>
                     <span className="font-mono-num text-white">
-                      {flutedConfig.refractionShift.toFixed(1)}px
+                      {Math.round(flutedConfig.refractionShift)}px
                     </span>
                   </div>
                   <input
                     type="range"
                     min={0}
-                    max={24}
-                    step={0.5}
+                    max={90}
+                    step={1}
                     value={flutedConfig.refractionShift}
                     onChange={(e) =>
                       handleFlutedConfigChange({ refractionShift: Number(e.target.value) })
@@ -2691,7 +2768,7 @@ export default function App() {
                   <input
                     type="range"
                     min={0}
-                    max={0.6}
+                    max={0.85}
                     step={0.02}
                     value={flutedConfig.filmGrain}
                     onChange={(e) =>
