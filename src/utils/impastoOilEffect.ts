@@ -1,7 +1,7 @@
-// Fauvist Palette-Knife Impasto Oil Painting v3 — PopPet Studio Engine
+// Fauvist Palette-Knife Impasto Oil Painting v3.2 — PopPet Studio Engine
 // Buttery flat-topped palette-knife slabs, coherent Fauvist color planes,
 // center-safe subject/background separation, refined 3D edge-bevel lighting,
-// and crisp soulful eye/feature preservation.
+// and user-paintable Eyes / Detail Brush mask for razor-sharp portrait features.
 
 export type ImpastoPaletteId =
   | 'fauvist-vivid'
@@ -35,38 +35,34 @@ export const IMPASTO_OIL_CONFIG: ImpastoOilConfig = {
 
 type RgbTriplet = [number, number, number];
 
-// Curated 4-luminance-tier gallery oil pigment palettes (luminous shadows, rich mids, creamy lights)
+// Curated 4-luminance-tier gallery oil pigment palettes
 const PALETTE_TIERS: Record<Exclude<ImpastoPaletteId, 'true-oil'>, RgbTriplet[][]> = {
   'fauvist-vivid': [
-    // Deep shadows — glowing Prussian blue, plum violet, deep teal, crimson umber (never dead black)
     [
-      [24, 42, 118],  // Glowing Prussian indigo
-      [82, 26, 98],   // Rich plum violet
-      [18, 72, 92],   // Deep peacock teal
-      [126, 22, 48],  // Deep alizarin crimson
+      [24, 42, 118],
+      [82, 26, 98],
+      [18, 72, 92],
+      [126, 22, 48],
     ],
-    // Mid-darks — electric cobalt, vivid crimson, emerald, magenta, burnt tangerine
     [
-      [34, 96, 224],  // Electric cobalt blue
-      [218, 40, 62],  // Vivid vermilion crimson
-      [22, 168, 96],  // Rich emerald green
-      [158, 52, 174], // Vibrant magenta-violet
-      [216, 98, 34],  // Warm burnt orange
+      [34, 96, 224],
+      [218, 40, 62],
+      [22, 168, 96],
+      [158, 52, 174],
+      [216, 98, 34],
     ],
-    // Mid-lights — turquoise cyan, chartreuse lime, coral pink, cerulean, cadmium amber
     [
-      [32, 206, 222], // Vivid turquoise cyan
-      [138, 228, 56], // Spring chartreuse lime
-      [246, 124, 168],// Coral rose pink
-      [58, 174, 244], // Luminous sky cerulean
-      [250, 162, 48], // Cadmium tangerine
+      [32, 206, 222],
+      [138, 228, 56],
+      [246, 124, 168],
+      [58, 174, 244],
+      [250, 162, 48],
     ],
-    // Highlights — cadmium lemon yellow, warm impasto cream, blush pink, mint cream
     [
-      [252, 238, 86], // Cadmium lemon yellow
-      [254, 246, 218],// Warm impasto titanium cream
-      [252, 198, 214],// Soft blush rose
-      [168, 246, 204],// Mint cream
+      [252, 238, 86],
+      [254, 246, 218],
+      [252, 198, 214],
+      [168, 246, 204],
     ],
   ],
   'warm-expressionist': [
@@ -185,11 +181,26 @@ function rgbHueNorm(r: number, g: number, b: number): number {
   return h < 0 ? h + 1 : h;
 }
 
-/**
- * Center-protected portrait subject mask:
- * Detects uniform/soft outer background from borders while stopping at strong edges
- * and protecting the central portrait region so white fur/chests never get punched out.
- */
+function sampleMaskBilinear(
+  mask: Float32Array | null | undefined,
+  maskSize: number,
+  nx: number,
+  ny: number
+): number {
+  if (!mask || mask.length === 0) return 0;
+  const gx = clamp(nx * (maskSize - 1), 0, maskSize - 1.001);
+  const gy = clamp(ny * (maskSize - 1), 0, maskSize - 1.001);
+  const x0 = Math.floor(gx);
+  const y0 = Math.floor(gy);
+  const x1 = Math.min(maskSize - 1, x0 + 1);
+  const y1 = Math.min(maskSize - 1, y0 + 1);
+  const fx = gx - x0;
+  const fy = gy - y0;
+  const top = mask[y0 * maskSize + x0] * (1 - fx) + mask[y0 * maskSize + x1] * fx;
+  const bot = mask[y1 * maskSize + x0] * (1 - fx) + mask[y1 * maskSize + x1] * fx;
+  return clamp(top * (1 - fy) + bot * fy, 0, 1);
+}
+
 function computeSubjectMask(
   src: Uint8ClampedArray,
   edgeMag: Float32Array,
@@ -199,7 +210,6 @@ function computeSubjectMask(
   const total = w * h;
   const fg = new Float32Array(total);
 
-  // Check alpha transparency first
   let transCount = 0;
   for (let i = 3; i < src.length; i += 16) {
     if (src[i] < 240) transCount++;
@@ -211,7 +221,6 @@ function computeSubjectMask(
     return fg;
   }
 
-  // Estimate border background colors from top, left, and right margins
   const topR = new Float32Array(w), topG = new Float32Array(w), topB = new Float32Array(w);
   const leftR = new Float32Array(h), leftG = new Float32Array(h), leftB = new Float32Array(h);
   const rightR = new Float32Array(h), rightG = new Float32Array(h), rightB = new Float32Array(h);
@@ -237,14 +246,11 @@ function computeSubjectMask(
     rightB[y] = (src[r0 + 2] + src[r1 + 2]) / 510;
   }
 
-  // Build candidate background mask: must match border color AND not cross a strong silhouette edge
-  // AND stay outside the inner portrait safe ellipse
   const isBgCand = new Uint8Array(total);
   for (let y = 0; y < h; y++) {
     const fy = y / Math.max(1, h - 1);
     for (let x = 0; x < w; x++) {
       const fx = x / Math.max(1, w - 1);
-      // Inner safe portrait core (center torso/face) is protected from accidental flood leaks
       const ex = (fx - 0.5) / 0.25;
       const ey = (fy - 0.52) / 0.34;
       if (ex * ex + ey * ey < 1.0) continue;
@@ -262,7 +268,6 @@ function computeSubjectMask(
     }
   }
 
-  // BFS flood-fill strictly from top, left, and right borders
   const connectedBg = new Uint8Array(total);
   const queue = new Int32Array(total);
   let head = 0;
@@ -292,7 +297,6 @@ function computeSubjectMask(
     fg[p] = connectedBg[p] === 1 ? 0 : 1;
   }
 
-  // Smooth 3-pass 3x3 blur for soft painterly edge around subject
   const tmp = new Float32Array(total);
   for (let iter = 0; iter < 3; iter++) {
     const srcArr = iter % 2 === 0 ? fg : tmp;
@@ -314,15 +318,10 @@ function computeSubjectMask(
       }
     }
   }
-  // If odd number of passes, copy tmp back to fg
   fg.set(tmp);
   return fg;
 }
 
-/**
- * Stamps a buttery, flat-topped palette-knife slab with soft bevel edges and subtle two-tone mixing.
- * Avoids noisy bristle embossing so the paint reads as thick, glossy, sculpted museum impasto.
- */
 function stampKnifeSlab(
   bufR: Float32Array,
   bufG: Float32Array,
@@ -370,7 +369,6 @@ function stampKnifeSlab(
       const absU = Math.abs(u);
       if (absU > 1.04) continue;
 
-      // Subtle organic hand-scraped slab contour (beveled rectangle / gentle trapezoid)
       const wobble = 0.05 * Math.sin(u * 2.8 + phase);
       const localHalfV = 1.0 - taper * absU * absU + wobble;
       const absV = Math.abs(v);
@@ -381,14 +379,12 @@ function stampKnifeSlab(
       const mask = edgeU * edgeV;
       if (mask <= 0.01) continue;
 
-      // Smooth wet-on-wet two-tone knife loading (very gentle broad streak, never noisy!)
       const streak = 0.5 + 0.5 * Math.sin(v * 3.8 + phase);
       const mixT = clamp((0.35 + 0.45 * v) * 0.55 + streak * 0.25, 0, 1);
       const sr = r1 * (1 - mixT) + r2 * mixT;
       const sg = g1 * (1 - mixT) + g2 * mixT;
       const sb = b1 * (1 - mixT) + b2 * mixT;
 
-      // Buttery flat-topped height plateau + smooth raised knife-edge lip at borders
       const normV = absV / Math.max(0.2, localHalfV);
       const sideLip = Math.exp(-Math.pow((normV - 0.8) / 0.22, 2)) * 0.28;
       const endLip = Math.exp(-Math.pow((u - 0.76) / 0.22, 2)) * 0.24 * (1 - normV * 0.3);
@@ -402,8 +398,6 @@ function stampKnifeSlab(
       bufR[idx] = bufR[idx] * invA + sr * a;
       bufG[idx] = bufG[idx] * invA + sg * a;
       bufB[idx] = bufB[idx] * invA + sb * a;
-
-      // Smoothly step height up onto the new paint slab (creating crisp clean slab steps!)
       heightMap[idx] = heightMap[idx] * invA + localHeight * a;
     }
   }
@@ -412,7 +406,9 @@ function stampKnifeSlab(
 export function renderImpastoOilPreview(
   canvas: HTMLCanvasElement,
   sourceImage: HTMLImageElement,
-  config: ImpastoOilConfig = IMPASTO_OIL_CONFIG
+  config: ImpastoOilConfig = IMPASTO_OIL_CONFIG,
+  detailMask?: Float32Array | null,
+  maskSize = 128
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx || !sourceImage.complete || sourceImage.naturalWidth === 0) return;
@@ -421,15 +417,18 @@ export function renderImpastoOilPreview(
   const h = canvas.height;
   const scale = w / 840;
 
-  // 1. Cover-cropped analysis buffer (240px wide)
-  const workW = 240;
-  const workH = Math.max(1, Math.round(workW * (h / w)));
-  const work = document.createElement('canvas');
-  work.width = workW;
-  work.height = workH;
-  const wCtx = work.getContext('2d', { willReadFrequently: true });
-  if (!wCtx) return;
+  // Check if user has painted any Eyes/Detail mask
+  let hasDetailMask = false;
+  if (detailMask && detailMask.length > 0) {
+    for (let i = 0; i < detailMask.length; i++) {
+      if (detailMask[i] > 0.04) {
+        hasDetailMask = true;
+        break;
+      }
+    }
+  }
 
+  // Cover-crop rectangle
   const imgRatio = sourceImage.naturalWidth / sourceImage.naturalHeight;
   const dstRatio = w / h;
   let sxCrop = 0;
@@ -443,8 +442,32 @@ export function renderImpastoOilPreview(
     shCrop = swCrop / dstRatio;
     syCrop = (sourceImage.naturalHeight - shCrop) * 0.5;
   }
+
+  // 1. Cover-cropped analysis buffer (240px wide)
+  const workW = 240;
+  const workH = Math.max(1, Math.round(workW * (h / w)));
+  const work = document.createElement('canvas');
+  work.width = workW;
+  work.height = workH;
+  const wCtx = work.getContext('2d', { willReadFrequently: true });
+  if (!wCtx) return;
   wCtx.drawImage(sourceImage, sxCrop, syCrop, swCrop, shCrop, 0, 0, workW, workH);
   const src = wCtx.getImageData(0, 0, workW, workH).data;
+
+  // Optional full-res cover-cropped source pixels strictly when user painted an Eyes/Detail zone
+  let fullSrc: Uint8ClampedArray | null = null;
+  if (hasDetailMask) {
+    const hiCanvas = document.createElement('canvas');
+    hiCanvas.width = w;
+    hiCanvas.height = h;
+    const hiCtx = hiCanvas.getContext('2d', { willReadFrequently: true });
+    if (hiCtx) {
+      hiCtx.imageSmoothingEnabled = true;
+      hiCtx.imageSmoothingQuality = 'high';
+      hiCtx.drawImage(sourceImage, sxCrop, syCrop, swCrop, shCrop, 0, 0, w, h);
+      fullSrc = hiCtx.getImageData(0, 0, w, h).data;
+    }
+  }
 
   // 2. Luminance, Sobel gradients, and Smoothed Structure Tensor
   const totalWork = workW * workH;
@@ -483,7 +506,6 @@ export function renderImpastoOilPreview(
     }
   }
 
-  // Smooth structure tensor over 7x7 window for silky painterly flow around face & fur
   const flowAngle = new Float32Array(totalWork);
   for (let y = 3; y < workH - 3; y++) {
     for (let x = 3; x < workW - 3; x++) {
@@ -518,7 +540,6 @@ export function renderImpastoOilPreview(
   const paletteTiers =
     config.palette === 'true-oil' ? null : PALETTE_TIERS[config.palette];
 
-  // Moody dark gallery plum-umber underpainting ground (matches reference background)
   const bgBaseR =
     config.palette === 'nocturne-cobalt'
       ? 24
@@ -549,7 +570,6 @@ export function renderImpastoOilPreview(
       const idx = rowOff + x;
       const fg = fgMask[sy * workW + sx];
       const bgMix = (1 - fg) * mood;
-      // Gentle painterly tonal clouding in dark background
       const nCloud = valueNoise2D(nx * 3.2, ny * 3.2, config.seed + 5);
       const gShade = 0.82 + nCloud * 0.34 - ny * 0.14;
       bufR[idx] = src[o] * (1 - bgMix) + bgBaseR * gShade * bgMix;
@@ -559,7 +579,6 @@ export function renderImpastoOilPreview(
     }
   }
 
-  // Deterministic PRNG
   let state = (Math.floor(config.seed * 2654435761) ^ 0x9e3779b9) >>> 0;
   const rng = () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -568,7 +587,6 @@ export function renderImpastoOilPreview(
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
-  // Helper: pick coherent Fauvist / Oil pigment pair
   const pickPigment = (
     nx: number,
     ny: number,
@@ -579,7 +597,6 @@ export function renderImpastoOilPreview(
     fg: number,
     localFauvistScale: number
   ): [number, number, number, number, number, number] => {
-    // Muted dark gallery background strokes (clean velvety plum-umber without bright artifacts)
     if (fg < 0.35 && mood > 0.12) {
       const n = valueNoise2D(nx * 3.5, ny * 3.5, config.seed + 91);
       const tone = 0.76 + n * 0.38;
@@ -616,12 +633,10 @@ export function renderImpastoOilPreview(
       ];
     }
 
-    // Lift dark-shadow curve gently so dark pets glow in vibrant Cobalt/Plum/Emerald instead of muddy black
     const liftedLum = Math.pow(clamp(lum, 0, 1), 0.78);
     const tierIdx = clamp(Math.floor(liftedLum * 3.999), 0, 3);
     const tier = paletteTiers[tierIdx];
 
-    // Large coherent spatial Fauvist color planes (~4.2 cycles across portrait)
     const planeNoise = valueNoise2D(nx * 4.4, ny * 4.4, config.seed + 17);
     const hueHint = rgbHueNorm(sr, sg, sb);
     const combined = (planeNoise * 0.8 + hueHint * 0.2 + (rng() - 0.5) * 0.06 + 1) % 1;
@@ -635,7 +650,6 @@ export function renderImpastoOilPreview(
     let g1 = sg * (1 - m) + pick1[1] * m;
     let b1 = sb * (1 - m) + pick1[2] * m;
 
-    // Preserve tonal structure without crushing shadows into black
     const pLum = (0.299 * r1 + 0.587 * g1 + 0.114 * b1) / 255;
     const targetLum = pLum * 0.52 + liftedLum * 0.48;
     const lumRatio = clamp((targetLum + 0.06) / (pLum + 0.06), 0.72, 1.38);
@@ -643,7 +657,6 @@ export function renderImpastoOilPreview(
     g1 = clamp(g1 * lumRatio, 0, 255);
     b1 = clamp(b1 * lumRatio, 0, 255);
 
-    // Subtle creamy highlight / companion blend on blade edge
     const r2 = clamp(r1 * 0.72 + pick2[0] * 0.28 + 16, 0, 255);
     const g2 = clamp(g1 * 0.72 + pick2[1] * 0.28 + 16, 0, 255);
     const b2 = clamp(b1 * 0.72 + pick2[2] * 0.28 + 12, 0, 255);
@@ -653,7 +666,7 @@ export function renderImpastoOilPreview(
 
   let slabLayerCounter = 0;
 
-  // PASS 0: Sparse, calm, broad studio background oil dabs (very low relief like reference)
+  // PASS 0: Sparse, calm, broad studio background oil dabs
   if (mood > 0.1) {
     const step = Math.max(30, 58 * config.strokeScale * scale);
     const cols = Math.ceil(w / step);
@@ -708,7 +721,7 @@ export function renderImpastoOilPreview(
     }
   }
 
-  // PASS 1: Bold Large Palette-Knife Color Planes on Subject
+  // PASS 1: Bold Large Palette-Knife Color Planes
   {
     const step = Math.max(13, 27 * config.strokeScale * scale);
     const cols = Math.ceil(w / step);
@@ -768,7 +781,7 @@ export function renderImpastoOilPreview(
     }
   }
 
-  // PASS 2: Medium Sculpting Palette-Knife Slabs (builds thick layered Fauvist impasto planes!)
+  // PASS 2: Medium Sculpting Palette-Knife Slabs
   {
     const step = Math.max(8.5, 17 * config.strokeScale * scale);
     const cols = Math.ceil(w / step);
@@ -828,7 +841,7 @@ export function renderImpastoOilPreview(
     }
   }
 
-  // PASS 3: Precision Feature Strokes (Eyes, Nose, Mouth, Crisp Highlights — smooth & readable!)
+  // PASS 3: Precision Feature Strokes (auto high-edge detail)
   if (config.detailPrecision > 0.05) {
     const det = clamp(config.detailPrecision, 0, 1);
     const step = Math.max(4.8, (11.5 - det * 4.5) * config.strokeScale * scale);
@@ -852,7 +865,6 @@ export function renderImpastoOilPreview(
 
         const o = mapIdx * 4;
         const lum = luma[mapIdx];
-        // On ultra-high-contrast facial details (eyes/nose/catchlights), keep crisp natural color & luminance
         const isFocalDetail = mag > 0.44 || (lum > 0.82 && mag > 0.22);
         const detailFauve = isFocalDetail ? 0.22 : 0.72;
         const [r1, g1, b1, r2, g2, b2] = pickPigment(
@@ -866,7 +878,6 @@ export function renderImpastoOilPreview(
           detailFauve
         );
         const angle = flowAngle[mapIdx] + (rng() - 0.5) * 0.12;
-        // Keep height modest on fine facial strokes so eyes stay smooth, crisp, and soulful
         stampKnifeSlab(
           bufR,
           bufG,
@@ -894,7 +905,99 @@ export function renderImpastoOilPreview(
     }
   }
 
-  // PASS 4: Selective Expressive Dark Contour Strokes (strictly strong edges & deep pupils/nostrils)
+  // PASS 3B: USER-PAINTED EYES / DETAIL BRUSH ZONE (Fine Master Portrait Brushwork + Oil Glaze)
+  if (hasDetailMask && detailMask && fullSrc && config.detailPrecision > 0.02) {
+    const detStrength = clamp(config.detailPrecision, 0, 1);
+
+    // 1. Fine delicate round-brush oil strokes strictly inside user-painted mask
+    const fineStep = Math.max(2.6, (5.4 - detStrength * 1.8) * scale);
+    const cols = Math.ceil(w / fineStep);
+    const rows = Math.ceil(h / fineStep);
+    for (let gy = 0; gy < rows; gy++) {
+      for (let gx = 0; gx < cols; gx++) {
+        const px = (gx + rng()) * fineStep;
+        const py = (gy + rng()) * fineStep;
+        const nx = clamp(px / w, 0, 0.999);
+        const ny = clamp(py / h, 0, 0.999);
+        const mVal = sampleMaskBilinear(detailMask, maskSize, nx, ny);
+        if (mVal < 0.08) continue;
+
+        const fx = clamp(Math.floor(px), 0, w - 1);
+        const fy = clamp(Math.floor(py), 0, h - 1);
+        const fIdx = (fy * w + fx) * 4;
+        const hr = fullSrc[fIdx];
+        const hg = fullSrc[fIdx + 1];
+        const hb = fullSrc[fIdx + 2];
+
+        // Rich portrait oil saturation boost inside painted eye/snout zone
+        const avg = (hr + hg + hb) / 3;
+        const sat = 1.24;
+        const r1 = clamp(avg + (hr - avg) * sat, 0, 255);
+        const g1 = clamp(avg + (hg - avg) * sat, 0, 255);
+        const b1 = clamp(avg + (hb - avg) * sat, 0, 255);
+
+        const sx = clamp(Math.floor(nx * workW), 0, workW - 1);
+        const sy = clamp(Math.floor(ny * workH), 0, workH - 1);
+        const angle = flowAngle[sy * workW + sx] + (rng() - 0.5) * 0.1;
+
+        stampKnifeSlab(
+          bufR,
+          bufG,
+          bufB,
+          heightMap,
+          w,
+          h,
+          px,
+          py,
+          fineStep * 1.05,
+          fineStep * 0.45,
+          angle,
+          r1,
+          g1,
+          b1,
+          clamp(r1 * 1.06 + 6, 0, 255),
+          clamp(g1 * 1.06 + 6, 0, 255),
+          clamp(b1 * 1.05 + 4, 0, 255),
+          clamp(mVal * (0.65 + detStrength * 0.3), 0, 0.96),
+          0.38 * relief,
+          rng() * 6.28,
+          0.26
+        );
+      }
+    }
+
+    // 2. Silky crisp oil-glaze detail blend so irises, pupils & catchlights shine with lifelike sharpness
+    for (let y = 0; y < h; y++) {
+      const ny = y / h;
+      const rowOff = y * w;
+      for (let x = 0; x < w; x++) {
+        const nx = x / w;
+        const mVal = sampleMaskBilinear(detailMask, maskSize, nx, ny);
+        if (mVal < 0.03) continue;
+
+        const idx = rowOff + x;
+        const fOff = idx * 4;
+        const hr = fullSrc[fOff];
+        const hg = fullSrc[fOff + 1];
+        const hb = fullSrc[fOff + 2];
+
+        // Rich warm painterly oil glaze (slight contrast & vibrancy so it harmonizes with Fauvist slabs)
+        const avg = (hr + hg + hb) / 3;
+        const glazeR = clamp((avg + (hr - avg) * 1.28 - 128) * 1.12 + 128, 0, 255);
+        const glazeG = clamp((avg + (hg - avg) * 1.28 - 128) * 1.12 + 128, 0, 255);
+        const glazeB = clamp((avg + (hb - avg) * 1.28 - 128) * 1.12 + 128, 0, 255);
+
+        const blend = clamp(smoothstep(0.05, 0.85, mVal) * (0.45 + detStrength * 0.42), 0, 0.86);
+        bufR[idx] = bufR[idx] * (1 - blend) + glazeR * blend;
+        bufG[idx] = bufG[idx] * (1 - blend) + glazeG * blend;
+        bufB[idx] = bufB[idx] * (1 - blend) + glazeB * blend;
+        // Gently smooth excessive impasto ridges right over the iris/pupils so eyes stay clean & glossy
+        heightMap[idx] *= 1 - blend * 0.58;
+      }
+    }
+  }
+
+  // PASS 4: Selective Expressive Dark Contour Strokes
   if (config.contourInk > 0.04) {
     const ink = clamp(config.contourInk, 0, 1);
     const step = Math.max(4.5, 7.8 * scale);
@@ -917,12 +1020,18 @@ export function renderImpastoOilPreview(
         const mapIdx = sy * workW + sx;
         if (fgMask[mapIdx] < 0.35 && mood > 0.3) continue;
 
+        // Avoid heavy coarse ink over user-painted crisp eyes zone (keep fine delicate framing)
+        const mVal = hasDetailMask ? sampleMaskBilinear(detailMask, maskSize, nx, ny) : 0;
         const mag = edgeMag[mapIdx];
         const lum = luma[mapIdx];
         const isDarkFeature = lum < 0.11 && mag > 0.18;
         if (mag < edgeThresh && !isDarkFeature) continue;
 
-        const alpha = clamp(((mag - edgeThresh) * 1.6 + (isDarkFeature ? 0.32 : 0)) * ink, 0, 0.68);
+        const alpha = clamp(
+          ((mag - edgeThresh) * 1.6 + (isDarkFeature ? 0.32 : 0)) * ink * (1 - mVal * 0.65),
+          0,
+          0.68
+        );
         if (alpha < 0.1) continue;
 
         stampKnifeSlab(
@@ -952,7 +1061,7 @@ export function renderImpastoOilPreview(
     }
   }
 
-  // Smooth heightMap once (3x3 Gaussian-like kernel) so bevels catch silky studio light without harsh jaggies
+  // Smooth heightMap once (3x3 Gaussian-like kernel)
   const smoothH = new Float32Array(totalOut);
   for (let y = 1; y < h - 1; y++) {
     const r0 = (y - 1) * w;
@@ -979,7 +1088,6 @@ export function renderImpastoOilPreview(
   const weave = clamp(config.canvasWeave, 0, 1);
   const weaveFreq = (Math.PI * 2) / Math.max(2.8, 3.6 * scale);
 
-  // Upper-left gallery spotlight L & Blinn-Phong half vector H
   const lx = -0.58;
   const ly = -0.66;
   const lz = 0.48;
@@ -991,7 +1099,6 @@ export function renderImpastoOilPreview(
   const nhy = hy / hNorm;
   const nhz = hz / hNorm;
 
-  // Refined bump gain: crisp soft bevels on thick slabs, never harsh embossed plastic!
   const bumpGain = (0.75 + relief * 1.45) / Math.max(0.65, scale * 0.9);
 
   for (let y = 0; y < h; y++) {
@@ -1011,7 +1118,6 @@ export function renderImpastoOilPreview(
       let dHdx = (smoothH[rowOff + xRt] - smoothH[rowOff + xLt]) * bumpGain;
       let dHdy = (smoothH[dnOff + x] - smoothH[upOff + x]) * bumpGain;
 
-      // Delicate woven linen canvas texture (visible mostly in thin background paint)
       if (weave > 0.02) {
         const thinness = clamp(1.0 - smoothH[idx] * 0.72, 0.2, 1.0);
         const wAmp = weave * 0.24 * thinness;
@@ -1024,18 +1130,14 @@ export function renderImpastoOilPreview(
       const nyN = -dHdy * invLenN;
       const nzN = invLenN;
 
-      // Soft studio directional lighting
       const ndotl = nxN * lx + nyN * ly + nzN * lz;
       const diffuse = 1.0 + (ndotl - lz) * (0.45 + relief * 0.62);
 
-      // Crisp glossy oil specular gleam along raised slab ridges
       const ndoth = Math.max(0, nxN * nhx + nyN * nhy + nzN * nhz);
       const spec = Math.pow(ndoth, 26) * relief * 54;
 
-      // Fine linen thread micro-shading
       const weaveTint = weave > 0.02 ? Math.sin(x * weaveFreq) * sinY * weave * 4.5 : 0;
 
-      // Subtle museum vignette
       const vx = x / w - 0.5;
       const vy = ny - 0.46;
       const dist2 = vx * vx + vy * vy;

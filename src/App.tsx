@@ -690,6 +690,13 @@ const OIL_LABELS: Record<
     backgroundMood: string;
     canvasWeave: string;
     newBrushwork: string;
+    brushTitle: string;
+    brushHint: string;
+    brushAdd: string;
+    brushErase: string;
+    brushSize: string;
+    showMask: string;
+    clearMask: string;
     exportHd: string;
     exportUltra: string;
     reset: string;
@@ -714,6 +721,13 @@ const OIL_LABELS: Record<
     backgroundMood: 'Atmósfera fondo',
     canvasWeave: 'Trama de lienzo',
     newBrushwork: 'Nueva pincelada',
+    brushTitle: 'Pincel Ojos / Detalle',
+    brushHint: 'Pinta sobre ojos y hocico para definirlos con pincel fino',
+    brushAdd: '+ Pintar',
+    brushErase: '− Borrar',
+    brushSize: 'Tamaño pincel',
+    showMask: 'Ver zona',
+    clearMask: 'Limpiar',
     exportHd: 'Descargar PNG HD 2x (Óleo)',
     exportUltra: 'Descargar PNG Ultra 3x',
     reset: 'Restablecer',
@@ -737,6 +751,13 @@ const OIL_LABELS: Record<
     backgroundMood: 'Background mood',
     canvasWeave: 'Canvas weave',
     newBrushwork: 'New strokes',
+    brushTitle: 'Eyes / Detail Brush',
+    brushHint: 'Paint over eyes & nose for crisp fine brushwork',
+    brushAdd: '+ Paint',
+    brushErase: '− Erase',
+    brushSize: 'Brush size',
+    showMask: 'Show zone',
+    clearMask: 'Clear',
     exportHd: 'Download HD 2x PNG (Oil)',
     exportUltra: 'Download Ultra 3x PNG',
     reset: 'Reset',
@@ -760,6 +781,13 @@ const OIL_LABELS: Record<
     backgroundMood: 'Ambiance de fond',
     canvasWeave: 'Trame de toile',
     newBrushwork: 'Nouvelles touches',
+    brushTitle: 'Pinceau Yeux / Détail',
+    brushHint: 'Peignez sur les yeux et le museau pour un détail fin',
+    brushAdd: '+ Peindre',
+    brushErase: '− Effacer',
+    brushSize: 'Taille pinceau',
+    showMask: 'Voir zone',
+    clearMask: 'Effacer',
     exportHd: 'Télécharger PNG HD 2x (Huile)',
     exportUltra: 'Télécharger PNG Ultra 3x',
     reset: 'Réinitialiser',
@@ -1025,6 +1053,13 @@ export default function App() {
   const [fluidAnimate, setFluidAnimate] = useState<boolean>(false);
   const [flutedConfig, setFlutedConfig] = useState<FlutedGlassConfig>(FLUTED_GLASS_CONFIG);
   const [oilConfig, setOilConfig] = useState<ImpastoOilConfig>(IMPASTO_OIL_CONFIG);
+  const oilDetailMaskRef = useRef<Float32Array>(createInitialBrushMap(SAMPLE_PORTRAITS[0].focalEyes));
+  const [oilDetailMask, setOilDetailMask] = useState<Float32Array>(() => oilDetailMaskRef.current);
+  const [oilMaskVersion, setOilMaskVersion] = useState<number>(0);
+  const [oilBrushActive, setOilBrushActive] = useState<boolean>(true);
+  const [oilBrushPolarity, setOilBrushPolarity] = useState<BrushPolarity>('add');
+  const [oilBrushSize, setOilBrushSize] = useState<number>(0.065);
+  const [oilShowMask, setOilShowMask] = useState<boolean>(false);
   const [externalMaskLabel, setExternalMaskLabel] = useState<string | null>(null);
   const [activeSampleId, setActiveSampleId] = useState<string>('aussie');
   const [imageLabel, setImageLabel] = useState<string>(t.samples.aussie.name);
@@ -1135,6 +1170,50 @@ export default function App() {
 
   const handleOilConfigChange = useCallback((patch: Partial<ImpastoOilConfig>) => {
     setOilConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleOilBrushPaint = useCallback(
+    (normX: number, normY: number, effectivePolarity: BrushPolarity) => {
+      const cx = normX * BRUSH_GRID_SIZE;
+      const cy = normY * BRUSH_GRID_SIZE;
+      const rad = Math.max(2, oilBrushSize * BRUSH_GRID_SIZE);
+      const r2 = rad * rad;
+      const minX = Math.max(0, Math.floor(cx - rad));
+      const maxX = Math.min(BRUSH_GRID_SIZE - 1, Math.ceil(cx + rad));
+      const minY = Math.max(0, Math.floor(cy - rad));
+      const maxY = Math.min(BRUSH_GRID_SIZE - 1, Math.ceil(cy + rad));
+      const mask = oilDetailMaskRef.current;
+
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          const dx = x - cx;
+          const dy = y - cy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= r2) {
+            const falloff = 1 - Math.sqrt(d2) / rad;
+            const idx = y * BRUSH_GRID_SIZE + x;
+            if (effectivePolarity === 'add') {
+              mask[idx] = Math.min(1, mask[idx] + falloff * 0.6);
+            } else {
+              mask[idx] = Math.max(0, mask[idx] - falloff * 0.72);
+            }
+          }
+        }
+      }
+    },
+    [oilBrushSize]
+  );
+
+  const handleOilBrushStrokeEnd = useCallback(() => {
+    setOilDetailMask(new Float32Array(oilDetailMaskRef.current));
+    setOilMaskVersion((v) => v + 1);
+  }, []);
+
+  const handleClearOilMask = useCallback(() => {
+    const empty = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+    oilDetailMaskRef.current = empty;
+    setOilDetailMask(empty);
+    setOilMaskVersion((v) => v + 1);
   }, []);
 
   const handleAddFluidDrop = useCallback((point: FluidDropPoint) => {
@@ -1305,7 +1384,15 @@ export default function App() {
         return;
       }
       if (engineMode === 'oil') {
-        if (loadedImage) renderImpastoOilPreview(masterCanvas, loadedImage, oilConfig);
+        if (loadedImage) {
+          renderImpastoOilPreview(
+            masterCanvas,
+            loadedImage,
+            oilConfig,
+            oilDetailMaskRef.current,
+            BRUSH_GRID_SIZE
+          );
+        }
         return;
       }
       const ctx = masterCanvas.getContext('2d');
@@ -1328,6 +1415,7 @@ export default function App() {
       fluidOptions,
       flutedConfig,
       oilConfig,
+      oilMaskVersion,
       triangles,
       workWidth,
       workHeight,
@@ -1382,10 +1470,14 @@ export default function App() {
       setImageLabel(label);
       setLoadedImage(img);
       const initialMap = createInitialBrushMap(sample.focalEyes);
+      const initialOilMap = createInitialBrushMap(sample.focalEyes);
       const emptyBg = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       brushMapRef.current = initialMap;
+      oilDetailMaskRef.current = initialOilMap;
       bgMaskMapRef.current = emptyBg;
       setBrushMap(initialMap);
+      setOilDetailMask(initialOilMap);
+      setOilMaskVersion((v) => v + 1);
       setBgMaskMap(emptyBg);
       setParams((prev) => ({ ...prev, unifySampleRgb: null }));
       setUndoStack([]);
@@ -1407,10 +1499,14 @@ export default function App() {
       setImageLabel(label);
       setLoadedImage(img);
       const blankMap = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+      const blankOilMap = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       const blankBg = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       brushMapRef.current = blankMap;
+      oilDetailMaskRef.current = blankOilMap;
       bgMaskMapRef.current = blankBg;
       setBrushMap(blankMap);
+      setOilDetailMask(blankOilMap);
+      setOilMaskVersion((v) => v + 1);
       setBgMaskMap(blankBg);
       setParams((prev) => ({ ...prev, aspectRatio: 'original', unifySampleRgb: null }));
       setUndoStack([]);
@@ -2041,6 +2137,15 @@ export default function App() {
                 workWidth={workWidth}
                 workHeight={workHeight}
                 config={oilConfig}
+                detailMask={oilDetailMask}
+                maskSize={BRUSH_GRID_SIZE}
+                maskVersion={oilMaskVersion}
+                brushActive={oilBrushActive}
+                brushPolarity={oilBrushPolarity}
+                brushRadiusNorm={oilBrushSize}
+                showMask={oilShowMask}
+                onBrushPaint={handleOilBrushPaint}
+                onBrushStrokeEnd={handleOilBrushStrokeEnd}
                 showOriginal={showOriginal}
                 splitCompare={splitCompare}
                 splitPos={splitPos}
@@ -2286,6 +2391,93 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Eyes / Detail Selector Brush */}
+              <div className="rounded-lg bg-[#141822] border border-[#2b334b] p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setOilBrushActive((v) => !v)}
+                    className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10.5px] font-bold cursor-pointer ${
+                      oilBrushActive
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3 text-[#5fa4f9]" />
+                    <span>{oilText.brushTitle}</span>
+                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setOilShowMask((v) => !v)}
+                      className={`px-2 py-1 rounded-md border text-[10px] font-semibold cursor-pointer ${
+                        oilShowMask
+                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                          : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                      }`}
+                    >
+                      {oilText.showMask}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearOilMask}
+                      className="px-2 py-1 rounded-md bg-[#1b2030] border border-[#2b334b] hover:border-[#e05252] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                    >
+                      {oilText.clearMask}
+                    </button>
+                  </div>
+                </div>
+
+                {oilBrushActive && (
+                  <>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setOilBrushPolarity('add')}
+                        className={`py-1 px-2 rounded-md border text-[10.5px] font-semibold cursor-pointer ${
+                          oilBrushPolarity === 'add'
+                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                            : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
+                        }`}
+                      >
+                        {oilText.brushAdd}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOilBrushPolarity('subtract')}
+                        className={`py-1 px-2 rounded-md border text-[10.5px] font-semibold cursor-pointer ${
+                          oilBrushPolarity === 'subtract'
+                            ? 'bg-[#5a3c14] border-[#f59f33] text-white'
+                            : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
+                        }`}
+                      >
+                        {oilText.brushErase}
+                      </button>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between text-[10px] mb-1">
+                        <span className="text-[#9aa2b8]">{oilText.brushSize}</span>
+                        <span className="font-mono-num text-white">
+                          {Math.round(oilBrushSize * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={2}
+                        max={16}
+                        step={1}
+                        value={Math.round(oilBrushSize * 100)}
+                        onChange={(e) => setOilBrushSize(Number(e.target.value) / 100)}
+                        className="loly-slider"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <p className="text-[10px] text-[#9aa2b8] leading-snug">{oilText.brushHint}</p>
+              </div>
+
               {/* Stroke Scale + Aspect Ratio */}
               <div>
                 <div className="flex justify-between text-[11px] mb-1">
@@ -2491,13 +2683,13 @@ export default function App() {
                         ...prev,
                         profile: 'reeded',
                         grade: 'original',
-                        ribCount: 15,
-                        streakLength: 56,
+                        ribCount: 14,
+                        streakLength: 44,
                         gradientOpacity: 1,
-                        refractionShift: 62,
-                        ribShading: 0.42,
+                        refractionShift: 68,
+                        ribShading: 0.45,
                         focusClear: 0,
-                        filmGrain: 0.08,
+                        filmGrain: 0.06,
                         chromaticShift: 0.22,
                       }))
                     }
@@ -2513,12 +2705,12 @@ export default function App() {
                         profile: 'cylinder',
                         grade: 'silver-noir',
                         ribCount: 24,
-                        streakLength: 132,
-                        gradientOpacity: 0.96,
-                        refractionShift: 38,
-                        ribShading: 0.65,
-                        focusClear: 0.44,
-                        filmGrain: 0.42,
+                        streakLength: 92,
+                        gradientOpacity: 0.97,
+                        refractionShift: 42,
+                        ribShading: 0.58,
+                        focusClear: 0.46,
+                        filmGrain: 0.4,
                         chromaticShift: 0.14,
                       }))
                     }
@@ -4613,7 +4805,7 @@ export default function App() {
                       onClick={() =>
                         loadedImage &&
                         void runExport('oil-hd', () =>
-                          downloadImpastoOilPng(loadedImage, workWidth, workHeight, oilConfig, 2)
+                          downloadImpastoOilPng(loadedImage, workWidth, workHeight, oilConfig, 2, oilDetailMaskRef.current, BRUSH_GRID_SIZE)
                         )
                       }
                       className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
@@ -4631,7 +4823,7 @@ export default function App() {
                       onClick={() =>
                         loadedImage &&
                         void runExport('oil-ultra', () =>
-                          downloadImpastoOilPng(loadedImage, workWidth, workHeight, oilConfig, 3)
+                          downloadImpastoOilPng(loadedImage, workWidth, workHeight, oilConfig, 3, oilDetailMaskRef.current, BRUSH_GRID_SIZE)
                         )
                       }
                       className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between cursor-pointer disabled:opacity-50"
@@ -4654,7 +4846,9 @@ export default function App() {
                             workWidth,
                             workHeight,
                             oilConfig,
-                            s.storySignature
+                            s.storySignature,
+                            oilDetailMaskRef.current,
+                            BRUSH_GRID_SIZE
                           )
                         )
                       }

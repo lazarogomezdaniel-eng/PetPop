@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { exportCanvasNativeOrWeb } from '../lib/capacitorBridge';
+import type { BrushPolarity } from '../engine/types';
 import {
   renderImpastoOilPreview,
   type ImpastoOilConfig,
@@ -10,6 +11,15 @@ interface ImpastoOilCanvasProps {
   workWidth: number;
   workHeight: number;
   config: ImpastoOilConfig;
+  detailMask: Float32Array;
+  maskSize: number;
+  maskVersion: number;
+  brushActive: boolean;
+  brushPolarity: BrushPolarity;
+  brushRadiusNorm: number;
+  showMask: boolean;
+  onBrushPaint: (normX: number, normY: number, polarity: BrushPolarity) => void;
+  onBrushStrokeEnd: () => void;
   showOriginal: boolean;
   splitCompare: boolean;
   splitPos: number;
@@ -47,6 +57,15 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
   workWidth,
   workHeight,
   config,
+  detailMask,
+  maskSize,
+  maskVersion,
+  brushActive,
+  brushPolarity,
+  brushRadiusNorm,
+  showMask,
+  onBrushPaint,
+  onBrushStrokeEnd,
   showOriginal,
   splitCompare,
   splitPos,
@@ -55,10 +74,14 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
   dropHintText,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [draggingSplit, setDraggingSplit] = useState(false);
+  const [isPainting, setIsPainting] = useState(false);
+  const [cursorNorm, setCursorNorm] = useState<{ x: number; y: number } | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
+  // Main Impasto Oil render (runs cleanly on config / committed maskVersion change)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !sourceImage) return;
@@ -74,7 +97,7 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
       return;
     }
 
-    renderImpastoOilPreview(canvas, sourceImage, config);
+    renderImpastoOilPreview(canvas, sourceImage, config, detailMask, maskSize);
 
     if (splitCompare) {
       const splitX = Math.round(workWidth * splitPos);
@@ -94,7 +117,89 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
       ctx.stroke();
       ctx.restore();
     }
-  }, [sourceImage, workWidth, workHeight, config, showOriginal, splitCompare, splitPos]);
+  }, [
+    sourceImage,
+    workWidth,
+    workHeight,
+    config,
+    detailMask,
+    maskSize,
+    maskVersion,
+    showOriginal,
+    splitCompare,
+    splitPos,
+  ]);
+
+  // Lightweight 60fps overlay canvas for painted Eyes/Detail zone + live brush ring
+  const drawOverlay = (
+    pointer: { x: number; y: number } | null,
+    paintingNow: boolean
+  ) => {
+    const overlay = overlayRef.current;
+    if (!overlay) return;
+    overlay.width = workWidth;
+    overlay.height = workHeight;
+    const oCtx = overlay.getContext('2d');
+    if (!oCtx) return;
+    oCtx.clearRect(0, 0, workWidth, workHeight);
+
+    if (showOriginal || splitCompare) return;
+
+    // Render translucent cyan-blue mask whenever "Ver zona" is toggled or while actively painting
+    if (showMask || paintingNow) {
+      const maskCanvas = document.createElement('canvas');
+      maskCanvas.width = maskSize;
+      maskCanvas.height = maskSize;
+      const mCtx = maskCanvas.getContext('2d');
+      if (mCtx) {
+        const imgData = mCtx.createImageData(maskSize, maskSize);
+        const d = imgData.data;
+        for (let i = 0; i < detailMask.length; i++) {
+          const val = detailMask[i];
+          if (val > 0.04) {
+            const p = i * 4;
+            d[p] = 95;
+            d[p + 1] = 164;
+            d[p + 2] = 249;
+            d[p + 3] = Math.round(Math.min(1, val) * 120);
+          }
+        }
+        mCtx.putImageData(imgData, 0, 0);
+        oCtx.save();
+        oCtx.imageSmoothingEnabled = true;
+        oCtx.drawImage(maskCanvas, 0, 0, workWidth, workHeight);
+        oCtx.restore();
+      }
+    }
+
+    // Crisp brush cursor ring
+    if (brushActive && pointer) {
+      const cx = pointer.x * workWidth;
+      const cy = pointer.y * workHeight;
+      const rad = Math.max(8, brushRadiusNorm * Math.min(workWidth, workHeight));
+      oCtx.save();
+      oCtx.strokeStyle = brushPolarity === 'add' ? '#5fa4f9' : '#f59f33';
+      oCtx.lineWidth = 2.2;
+      oCtx.setLineDash(brushPolarity === 'add' ? [] : [5, 4]);
+      oCtx.beginPath();
+      oCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+      oCtx.stroke();
+      oCtx.restore();
+    }
+  };
+
+  useEffect(() => {
+    drawOverlay(cursorNorm, isPainting);
+  });
+
+  const getPointerNorm = (clientX: number, clientY: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    return {
+      x: Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (clientY - rect.top) / rect.height)),
+    };
+  };
 
   const updateSplitFromClientX = (clientX: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -120,25 +225,74 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
         }
       }}
       onPointerDown={(e) => {
-        if (!splitCompare) return;
-        setDraggingSplit(true);
+        if (splitCompare) {
+          setDraggingSplit(true);
+          (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+          updateSplitFromClientX(e.clientX);
+          return;
+        }
+        if (!brushActive || showOriginal) return;
+        const pos = getPointerNorm(e.clientX, e.clientY);
+        if (!pos) return;
+        const effectivePolarity: BrushPolarity = e.altKey
+          ? brushPolarity === 'add'
+            ? 'subtract'
+            : 'add'
+          : brushPolarity;
+        setIsPainting(true);
+        setCursorNorm(pos);
         (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
-        updateSplitFromClientX(e.clientX);
+        onBrushPaint(pos.x, pos.y, effectivePolarity);
+        drawOverlay(pos, true);
       }}
       onPointerMove={(e) => {
-        if (!splitCompare || !draggingSplit) return;
-        updateSplitFromClientX(e.clientX);
+        if (splitCompare && draggingSplit) {
+          updateSplitFromClientX(e.clientX);
+          return;
+        }
+        const pos = getPointerNorm(e.clientX, e.clientY);
+        setCursorNorm(pos);
+        if (isPainting && pos && brushActive && !showOriginal) {
+          const effectivePolarity: BrushPolarity = e.altKey
+            ? brushPolarity === 'add'
+              ? 'subtract'
+              : 'add'
+            : brushPolarity;
+          onBrushPaint(pos.x, pos.y, effectivePolarity);
+          drawOverlay(pos, true);
+        } else {
+          drawOverlay(pos, false);
+        }
       }}
-      onPointerUp={() => setDraggingSplit(false)}
-      onPointerCancel={() => setDraggingSplit(false)}
+      onPointerUp={() => {
+        setDraggingSplit(false);
+        if (isPainting) {
+          setIsPainting(false);
+          onBrushStrokeEnd();
+        }
+      }}
+      onPointerCancel={() => {
+        setDraggingSplit(false);
+        if (isPainting) {
+          setIsPainting(false);
+          onBrushStrokeEnd();
+        }
+      }}
+      onPointerLeave={() => {
+        if (!isPainting) setCursorNorm(null);
+      }}
       style={{ touchAction: 'none' }}
       className={`relative inline-flex items-center justify-center max-w-full max-h-[50dvh] lg:max-h-[80dvh] mx-auto rounded-lg overflow-hidden bg-[#07080c] border shadow-2xl ${
         dragOver ? 'border-[#5fa4f9] ring-2 ring-[#5fa4f9]/40' : 'border-[#2b334b]'
-      }`}
+      } ${brushActive && !splitCompare && !showOriginal ? 'cursor-crosshair' : ''}`}
     >
       <canvas
         ref={canvasRef}
         className="max-w-full max-h-[50dvh] lg:max-h-[80dvh] w-auto h-auto block"
+      />
+      <canvas
+        ref={overlayRef}
+        className="pointer-events-none absolute inset-0 w-full h-full block"
       />
       {dragOver && (
         <div className="absolute inset-0 bg-[#0b0d13]/80 flex items-center justify-center text-xs font-semibold text-[#5fa4f9]">
@@ -154,13 +308,14 @@ export function downloadImpastoOilPng(
   workWidth: number,
   workHeight: number,
   config: ImpastoOilConfig,
-  highResScale = 2
+  highResScale = 2,
+  detailMask?: Float32Array | null,
+  maskSize = 128
 ): void {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(workWidth * highResScale);
   canvas.height = Math.round(workHeight * highResScale);
-  renderImpastoOilPreview(canvas, sourceImage, config);
-
+  renderImpastoOilPreview(canvas, sourceImage, config, detailMask, maskSize);
   exportCanvasNativeOrWeb(canvas, `poppet-oil-${highResScale}x-${Date.now()}.png`, 'save');
 }
 
@@ -169,7 +324,9 @@ export function downloadImpastoOilStoryPng(
   workWidth: number,
   workHeight: number,
   config: ImpastoOilConfig,
-  signature: string
+  signature: string,
+  detailMask?: Float32Array | null,
+  maskSize = 128
 ): void {
   const storyW = 1080;
   const storyH = 1920;
@@ -206,7 +363,7 @@ export function downloadImpastoOilStoryPng(
   const finalW = Math.round((finalH * workWidth) / Math.max(1, workHeight));
   artCanvas.width = finalW;
   artCanvas.height = finalH;
-  renderImpastoOilPreview(artCanvas, sourceImage, config);
+  renderImpastoOilPreview(artCanvas, sourceImage, config, detailMask, maskSize);
 
   const dx = Math.round((storyW - finalW) / 2);
   const dy = Math.round((storyH - finalH) / 2) - 40;
