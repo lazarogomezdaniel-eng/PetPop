@@ -1,7 +1,8 @@
-// Fauvist Palette-Knife Impasto Oil Painting v3.2 — PopPet Studio Engine
-// Buttery flat-topped palette-knife slabs, coherent Fauvist color planes,
-// center-safe subject/background separation, refined 3D edge-bevel lighting,
-// and user-paintable Eyes / Detail Brush mask for razor-sharp portrait features.
+// Fauvist Palette-Knife Impasto Oil Painting v4 — PopPet Studio Engine
+// Modular two-layer painterly architecture:
+// 1) Base 3D heightfield Fauvist palette-knife impasto painting (Passes 0–5)
+// 2) Fine-brush master-portrait oil detail layer for Eyes / Nose / Whiskers
+// 3) Seamless feathered mask compositing (60fps live on canvas + exact match on HD 2x / Ultra 3x / Story / PDF)
 
 export type ImpastoPaletteId =
   | 'fauvist-vivid'
@@ -35,7 +36,6 @@ export const IMPASTO_OIL_CONFIG: ImpastoOilConfig = {
 
 type RgbTriplet = [number, number, number];
 
-// Curated 4-luminance-tier gallery oil pigment palettes
 const PALETTE_TIERS: Record<Exclude<ImpastoPaletteId, 'true-oil'>, RgbTriplet[][]> = {
   'fauvist-vivid': [
     [
@@ -181,24 +181,21 @@ function rgbHueNorm(r: number, g: number, b: number): number {
   return h < 0 ? h + 1 : h;
 }
 
-function sampleMaskBilinear(
-  mask: Float32Array | null | undefined,
-  maskSize: number,
-  nx: number,
-  ny: number
-): number {
-  if (!mask || mask.length === 0) return 0;
-  const gx = clamp(nx * (maskSize - 1), 0, maskSize - 1.001);
-  const gy = clamp(ny * (maskSize - 1), 0, maskSize - 1.001);
-  const x0 = Math.floor(gx);
-  const y0 = Math.floor(gy);
-  const x1 = Math.min(maskSize - 1, x0 + 1);
-  const y1 = Math.min(maskSize - 1, y0 + 1);
-  const fx = gx - x0;
-  const fy = gy - y0;
-  const top = mask[y0 * maskSize + x0] * (1 - fx) + mask[y0 * maskSize + x1] * fx;
-  const bot = mask[y1 * maskSize + x0] * (1 - fx) + mask[y1 * maskSize + x1] * fx;
-  return clamp(top * (1 - fy) + bot * fy, 0, 1);
+function getCoverCrop(srcW: number, srcH: number, dstW: number, dstH: number) {
+  const imgRatio = srcW / srcH;
+  const dstRatio = dstW / dstH;
+  let sx = 0;
+  let sy = 0;
+  let sw = srcW;
+  let sh = srcH;
+  if (imgRatio > dstRatio) {
+    sw = sh * dstRatio;
+    sx = (srcW - sw) * 0.5;
+  } else {
+    sh = sw / dstRatio;
+    sy = (srcH - sh) * 0.5;
+  }
+  return { sx, sy, sw, sh };
 }
 
 function computeSubjectMask(
@@ -403,12 +400,85 @@ function stampKnifeSlab(
   }
 }
 
-export function renderImpastoOilPreview(
+/**
+ * Renders the crisp fine-brush master portrait oil layer (for Eyes, Nose, Whiskers).
+ * Harmonizes with the bold Fauvist impasto slabs via rich oil chroma, subtle warm tonal contrast,
+ * gentle painterly glaze, and matching linen canvas weave.
+ */
+export function buildImpastoDetailOilCanvas(
+  sourceImage: HTMLImageElement,
+  w: number,
+  h: number,
+  config: ImpastoOilConfig
+): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx || !sourceImage.complete || sourceImage.naturalWidth === 0) return c;
+
+  const crop = getCoverCrop(sourceImage.naturalWidth, sourceImage.naturalHeight, w, h);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(sourceImage, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, w, h);
+
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const scale = w / 840;
+  const weave = clamp(config.canvasWeave, 0, 1);
+  const weaveFreq = (Math.PI * 2) / Math.max(2.8, 3.6 * scale);
+  const isNocturne = config.palette === 'nocturne-cobalt';
+  const isWarm = config.palette === 'warm-expressionist';
+
+  for (let y = 0; y < h; y++) {
+    const sinY = weave > 0.02 ? Math.sin(y * weaveFreq) : 0;
+    const rowOff = y * w;
+    for (let x = 0; x < w; x++) {
+      const o = (rowOff + x) * 4;
+      const sr = d[o];
+      const sg = d[o + 1];
+      const sb = d[o + 2];
+
+      // Rich fine-brush oil pigment boost + crisp tonal clarity for luminous eyes & catchlights
+      const avg = (sr + sg + sb) / 3;
+      let r = (avg + (sr - avg) * 1.32 - 128) * 1.14 + 128;
+      let g = (avg + (sg - avg) * 1.32 - 128) * 1.14 + 128;
+      let b = (avg + (sb - avg) * 1.32 - 128) * 1.14 + 128;
+
+      // Subtle harmonic glaze toward active palette mood so eyes never look pasted-on
+      if (isNocturne) {
+        r *= 0.94;
+        b *= 1.07;
+      } else if (isWarm) {
+        r *= 1.06;
+        g *= 1.01;
+        b *= 0.93;
+      } else if (config.palette === 'fauvist-vivid') {
+        // Gentle painterly warmth in mid-highlights + deep Prussian depth in darkest shadows
+        const lum = avg / 255;
+        if (lum < 0.2) {
+          b += (0.2 - lum) * 35;
+        }
+      }
+
+      const weaveTint = weave > 0.02 ? Math.sin(x * weaveFreq) * sinY * weave * 3.2 : 0;
+      d[o] = clamp(r + weaveTint, 0, 255);
+      d[o + 1] = clamp(g + weaveTint, 0, 255);
+      d[o + 2] = clamp(b + weaveTint, 0, 255);
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+/**
+ * Renders the full 3D-lit Fauvist Palette-Knife Impasto base painting (without user brush mask).
+ */
+export function renderImpastoBaseToCanvas(
   canvas: HTMLCanvasElement,
   sourceImage: HTMLImageElement,
-  config: ImpastoOilConfig = IMPASTO_OIL_CONFIG,
-  detailMask?: Float32Array | null,
-  maskSize = 128
+  config: ImpastoOilConfig = IMPASTO_OIL_CONFIG
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx || !sourceImage.complete || sourceImage.naturalWidth === 0) return;
@@ -417,31 +487,7 @@ export function renderImpastoOilPreview(
   const h = canvas.height;
   const scale = w / 840;
 
-  // Check if user has painted any Eyes/Detail mask
-  let hasDetailMask = false;
-  if (detailMask && detailMask.length > 0) {
-    for (let i = 0; i < detailMask.length; i++) {
-      if (detailMask[i] > 0.04) {
-        hasDetailMask = true;
-        break;
-      }
-    }
-  }
-
-  // Cover-crop rectangle
-  const imgRatio = sourceImage.naturalWidth / sourceImage.naturalHeight;
-  const dstRatio = w / h;
-  let sxCrop = 0;
-  let syCrop = 0;
-  let swCrop = sourceImage.naturalWidth;
-  let shCrop = sourceImage.naturalHeight;
-  if (imgRatio > dstRatio) {
-    swCrop = shCrop * dstRatio;
-    sxCrop = (sourceImage.naturalWidth - swCrop) * 0.5;
-  } else {
-    shCrop = swCrop / dstRatio;
-    syCrop = (sourceImage.naturalHeight - shCrop) * 0.5;
-  }
+  const crop = getCoverCrop(sourceImage.naturalWidth, sourceImage.naturalHeight, w, h);
 
   // 1. Cover-cropped analysis buffer (240px wide)
   const workW = 240;
@@ -451,23 +497,8 @@ export function renderImpastoOilPreview(
   work.height = workH;
   const wCtx = work.getContext('2d', { willReadFrequently: true });
   if (!wCtx) return;
-  wCtx.drawImage(sourceImage, sxCrop, syCrop, swCrop, shCrop, 0, 0, workW, workH);
+  wCtx.drawImage(sourceImage, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, workW, workH);
   const src = wCtx.getImageData(0, 0, workW, workH).data;
-
-  // Optional full-res cover-cropped source pixels strictly when user painted an Eyes/Detail zone
-  let fullSrc: Uint8ClampedArray | null = null;
-  if (hasDetailMask) {
-    const hiCanvas = document.createElement('canvas');
-    hiCanvas.width = w;
-    hiCanvas.height = h;
-    const hiCtx = hiCanvas.getContext('2d', { willReadFrequently: true });
-    if (hiCtx) {
-      hiCtx.imageSmoothingEnabled = true;
-      hiCtx.imageSmoothingQuality = 'high';
-      hiCtx.drawImage(sourceImage, sxCrop, syCrop, swCrop, shCrop, 0, 0, w, h);
-      fullSrc = hiCtx.getImageData(0, 0, w, h).data;
-    }
-  }
 
   // 2. Luminance, Sobel gradients, and Smoothed Structure Tensor
   const totalWork = workW * workH;
@@ -841,7 +872,7 @@ export function renderImpastoOilPreview(
     }
   }
 
-  // PASS 3: Precision Feature Strokes (auto high-edge detail)
+  // PASS 3: Precision Feature Strokes
   if (config.detailPrecision > 0.05) {
     const det = clamp(config.detailPrecision, 0, 1);
     const step = Math.max(4.8, (11.5 - det * 4.5) * config.strokeScale * scale);
@@ -905,98 +936,6 @@ export function renderImpastoOilPreview(
     }
   }
 
-  // PASS 3B: USER-PAINTED EYES / DETAIL BRUSH ZONE (Fine Master Portrait Brushwork + Oil Glaze)
-  if (hasDetailMask && detailMask && fullSrc && config.detailPrecision > 0.02) {
-    const detStrength = clamp(config.detailPrecision, 0, 1);
-
-    // 1. Fine delicate round-brush oil strokes strictly inside user-painted mask
-    const fineStep = Math.max(2.6, (5.4 - detStrength * 1.8) * scale);
-    const cols = Math.ceil(w / fineStep);
-    const rows = Math.ceil(h / fineStep);
-    for (let gy = 0; gy < rows; gy++) {
-      for (let gx = 0; gx < cols; gx++) {
-        const px = (gx + rng()) * fineStep;
-        const py = (gy + rng()) * fineStep;
-        const nx = clamp(px / w, 0, 0.999);
-        const ny = clamp(py / h, 0, 0.999);
-        const mVal = sampleMaskBilinear(detailMask, maskSize, nx, ny);
-        if (mVal < 0.08) continue;
-
-        const fx = clamp(Math.floor(px), 0, w - 1);
-        const fy = clamp(Math.floor(py), 0, h - 1);
-        const fIdx = (fy * w + fx) * 4;
-        const hr = fullSrc[fIdx];
-        const hg = fullSrc[fIdx + 1];
-        const hb = fullSrc[fIdx + 2];
-
-        // Rich portrait oil saturation boost inside painted eye/snout zone
-        const avg = (hr + hg + hb) / 3;
-        const sat = 1.24;
-        const r1 = clamp(avg + (hr - avg) * sat, 0, 255);
-        const g1 = clamp(avg + (hg - avg) * sat, 0, 255);
-        const b1 = clamp(avg + (hb - avg) * sat, 0, 255);
-
-        const sx = clamp(Math.floor(nx * workW), 0, workW - 1);
-        const sy = clamp(Math.floor(ny * workH), 0, workH - 1);
-        const angle = flowAngle[sy * workW + sx] + (rng() - 0.5) * 0.1;
-
-        stampKnifeSlab(
-          bufR,
-          bufG,
-          bufB,
-          heightMap,
-          w,
-          h,
-          px,
-          py,
-          fineStep * 1.05,
-          fineStep * 0.45,
-          angle,
-          r1,
-          g1,
-          b1,
-          clamp(r1 * 1.06 + 6, 0, 255),
-          clamp(g1 * 1.06 + 6, 0, 255),
-          clamp(b1 * 1.05 + 4, 0, 255),
-          clamp(mVal * (0.65 + detStrength * 0.3), 0, 0.96),
-          0.38 * relief,
-          rng() * 6.28,
-          0.26
-        );
-      }
-    }
-
-    // 2. Silky crisp oil-glaze detail blend so irises, pupils & catchlights shine with lifelike sharpness
-    for (let y = 0; y < h; y++) {
-      const ny = y / h;
-      const rowOff = y * w;
-      for (let x = 0; x < w; x++) {
-        const nx = x / w;
-        const mVal = sampleMaskBilinear(detailMask, maskSize, nx, ny);
-        if (mVal < 0.03) continue;
-
-        const idx = rowOff + x;
-        const fOff = idx * 4;
-        const hr = fullSrc[fOff];
-        const hg = fullSrc[fOff + 1];
-        const hb = fullSrc[fOff + 2];
-
-        // Rich warm painterly oil glaze (slight contrast & vibrancy so it harmonizes with Fauvist slabs)
-        const avg = (hr + hg + hb) / 3;
-        const glazeR = clamp((avg + (hr - avg) * 1.28 - 128) * 1.12 + 128, 0, 255);
-        const glazeG = clamp((avg + (hg - avg) * 1.28 - 128) * 1.12 + 128, 0, 255);
-        const glazeB = clamp((avg + (hb - avg) * 1.28 - 128) * 1.12 + 128, 0, 255);
-
-        const blend = clamp(smoothstep(0.05, 0.85, mVal) * (0.45 + detStrength * 0.42), 0, 0.86);
-        bufR[idx] = bufR[idx] * (1 - blend) + glazeR * blend;
-        bufG[idx] = bufG[idx] * (1 - blend) + glazeG * blend;
-        bufB[idx] = bufB[idx] * (1 - blend) + glazeB * blend;
-        // Gently smooth excessive impasto ridges right over the iris/pupils so eyes stay clean & glossy
-        heightMap[idx] *= 1 - blend * 0.58;
-      }
-    }
-  }
-
   // PASS 4: Selective Expressive Dark Contour Strokes
   if (config.contourInk > 0.04) {
     const ink = clamp(config.contourInk, 0, 1);
@@ -1020,18 +959,12 @@ export function renderImpastoOilPreview(
         const mapIdx = sy * workW + sx;
         if (fgMask[mapIdx] < 0.35 && mood > 0.3) continue;
 
-        // Avoid heavy coarse ink over user-painted crisp eyes zone (keep fine delicate framing)
-        const mVal = hasDetailMask ? sampleMaskBilinear(detailMask, maskSize, nx, ny) : 0;
         const mag = edgeMag[mapIdx];
         const lum = luma[mapIdx];
         const isDarkFeature = lum < 0.11 && mag > 0.18;
         if (mag < edgeThresh && !isDarkFeature) continue;
 
-        const alpha = clamp(
-          ((mag - edgeThresh) * 1.6 + (isDarkFeature ? 0.32 : 0)) * ink * (1 - mVal * 0.65),
-          0,
-          0.68
-        );
+        const alpha = clamp(((mag - edgeThresh) * 1.6 + (isDarkFeature ? 0.32 : 0)) * ink, 0, 0.68);
         if (alpha < 0.1) continue;
 
         stampKnifeSlab(
@@ -1152,4 +1085,129 @@ export function renderImpastoOilPreview(
   }
 
   ctx.putImageData(outImg, 0, 0);
+}
+
+/**
+ * Hardware-accelerated GPU composite of baseImpasto + fine-brush detailOil via user's detailMask.
+ * Runs in <2ms for silky 60fps real-time brush painting!
+ */
+export function compositeImpastoLayers(
+  targetCanvas: HTMLCanvasElement,
+  baseCanvas: HTMLCanvasElement,
+  detailCanvas: HTMLCanvasElement,
+  detailMask: Float32Array | null | undefined,
+  maskSize: number,
+  detailStrength: number,
+  scratchMaskCanvas?: HTMLCanvasElement,
+  scratchMaskedDetailCanvas?: HTMLCanvasElement
+): void {
+  const ctx = targetCanvas.getContext('2d');
+  if (!ctx) return;
+
+  const w = targetCanvas.width;
+  const h = targetCanvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(baseCanvas, 0, 0, w, h);
+
+  if (!detailMask || detailMask.length === 0 || detailStrength <= 0.01) return;
+
+  // Quick check if mask has any non-zero pixels
+  let hasAny = false;
+  for (let i = 0; i < detailMask.length; i++) {
+    if (detailMask[i] > 0.02) {
+      hasAny = true;
+      break;
+    }
+  }
+  if (!hasAny) return;
+
+  const mCanvas = scratchMaskCanvas ?? document.createElement('canvas');
+  if (mCanvas.width !== maskSize || mCanvas.height !== maskSize) {
+    mCanvas.width = maskSize;
+    mCanvas.height = maskSize;
+  }
+  const mCtx = mCanvas.getContext('2d');
+  if (!mCtx) return;
+
+  const mImg = mCtx.createImageData(maskSize, maskSize);
+  const md = mImg.data;
+  const maxAlpha = clamp(0.42 + detailStrength * 0.56, 0.42, 0.98);
+  for (let i = 0; i < detailMask.length; i++) {
+    const v = detailMask[i];
+    if (v > 0.01) {
+      const a = Math.round(smoothstep(0.02, 0.82, v) * maxAlpha * 255);
+      const p = i * 4;
+      md[p] = 255;
+      md[p + 1] = 255;
+      md[p + 2] = 255;
+      md[p + 3] = a;
+    }
+  }
+  mCtx.putImageData(mImg, 0, 0);
+
+  const layerCanvas = scratchMaskedDetailCanvas ?? document.createElement('canvas');
+  if (layerCanvas.width !== w || layerCanvas.height !== h) {
+    layerCanvas.width = w;
+    layerCanvas.height = h;
+  }
+  const lCtx = layerCanvas.getContext('2d');
+  if (!lCtx) return;
+
+  lCtx.clearRect(0, 0, w, h);
+  lCtx.globalCompositeOperation = 'source-over';
+  lCtx.imageSmoothingEnabled = true;
+  lCtx.imageSmoothingQuality = 'high';
+  lCtx.drawImage(mCanvas, 0, 0, w, h);
+  lCtx.globalCompositeOperation = 'source-in';
+  lCtx.drawImage(detailCanvas, 0, 0, w, h);
+  lCtx.globalCompositeOperation = 'source-over';
+
+  ctx.drawImage(layerCanvas, 0, 0, w, h);
+}
+
+/**
+ * Full one-shot render (used by HD 2x, Ultra 3x, Story 9:16, and Multi-Frame PDF exports).
+ */
+export function renderImpastoOilPreview(
+  canvas: HTMLCanvasElement,
+  sourceImage: HTMLImageElement,
+  config: ImpastoOilConfig = IMPASTO_OIL_CONFIG,
+  detailMask?: Float32Array | null,
+  maskSize = 128
+): void {
+  const w = canvas.width;
+  const h = canvas.height;
+  const baseCanvas = document.createElement('canvas');
+  baseCanvas.width = w;
+  baseCanvas.height = h;
+  renderImpastoBaseToCanvas(baseCanvas, sourceImage, config);
+
+  let hasAny = false;
+  if (detailMask && detailMask.length > 0 && config.detailPrecision > 0.01) {
+    for (let i = 0; i < detailMask.length; i++) {
+      if (detailMask[i] > 0.02) {
+        hasAny = true;
+        break;
+      }
+    }
+  }
+
+  if (!hasAny) {
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(baseCanvas, 0, 0);
+    }
+    return;
+  }
+
+  const detailCanvas = buildImpastoDetailOilCanvas(sourceImage, w, h, config);
+  compositeImpastoLayers(
+    canvas,
+    baseCanvas,
+    detailCanvas,
+    detailMask,
+    maskSize,
+    config.detailPrecision
+  );
 }

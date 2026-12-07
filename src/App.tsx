@@ -1054,7 +1054,6 @@ export default function App() {
   const [flutedConfig, setFlutedConfig] = useState<FlutedGlassConfig>(FLUTED_GLASS_CONFIG);
   const [oilConfig, setOilConfig] = useState<ImpastoOilConfig>(IMPASTO_OIL_CONFIG);
   const oilDetailMaskRef = useRef<Float32Array>(createInitialBrushMap(SAMPLE_PORTRAITS[0].focalEyes));
-  const [oilDetailMask, setOilDetailMask] = useState<Float32Array>(() => oilDetailMaskRef.current);
   const [oilMaskVersion, setOilMaskVersion] = useState<number>(0);
   const [oilBrushActive, setOilBrushActive] = useState<boolean>(true);
   const [oilBrushPolarity, setOilBrushPolarity] = useState<BrushPolarity>('add');
@@ -1172,47 +1171,13 @@ export default function App() {
     setOilConfig((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const handleOilBrushPaint = useCallback(
-    (normX: number, normY: number, effectivePolarity: BrushPolarity) => {
-      const cx = normX * BRUSH_GRID_SIZE;
-      const cy = normY * BRUSH_GRID_SIZE;
-      const rad = Math.max(2, oilBrushSize * BRUSH_GRID_SIZE);
-      const r2 = rad * rad;
-      const minX = Math.max(0, Math.floor(cx - rad));
-      const maxX = Math.min(BRUSH_GRID_SIZE - 1, Math.ceil(cx + rad));
-      const minY = Math.max(0, Math.floor(cy - rad));
-      const maxY = Math.min(BRUSH_GRID_SIZE - 1, Math.ceil(cy + rad));
-      const mask = oilDetailMaskRef.current;
-
-      for (let y = minY; y <= maxY; y++) {
-        for (let x = minX; x <= maxX; x++) {
-          const dx = x - cx;
-          const dy = y - cy;
-          const d2 = dx * dx + dy * dy;
-          if (d2 <= r2) {
-            const falloff = 1 - Math.sqrt(d2) / rad;
-            const idx = y * BRUSH_GRID_SIZE + x;
-            if (effectivePolarity === 'add') {
-              mask[idx] = Math.min(1, mask[idx] + falloff * 0.6);
-            } else {
-              mask[idx] = Math.max(0, mask[idx] - falloff * 0.72);
-            }
-          }
-        }
-      }
-    },
-    [oilBrushSize]
-  );
-
   const handleOilBrushStrokeEnd = useCallback(() => {
-    setOilDetailMask(new Float32Array(oilDetailMaskRef.current));
     setOilMaskVersion((v) => v + 1);
   }, []);
 
   const handleClearOilMask = useCallback(() => {
     const empty = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
     oilDetailMaskRef.current = empty;
-    setOilDetailMask(empty);
     setOilMaskVersion((v) => v + 1);
   }, []);
 
@@ -1476,7 +1441,6 @@ export default function App() {
       oilDetailMaskRef.current = initialOilMap;
       bgMaskMapRef.current = emptyBg;
       setBrushMap(initialMap);
-      setOilDetailMask(initialOilMap);
       setOilMaskVersion((v) => v + 1);
       setBgMaskMap(emptyBg);
       setParams((prev) => ({ ...prev, unifySampleRgb: null }));
@@ -1505,7 +1469,6 @@ export default function App() {
       oilDetailMaskRef.current = blankOilMap;
       bgMaskMapRef.current = blankBg;
       setBrushMap(blankMap);
-      setOilDetailMask(blankOilMap);
       setOilMaskVersion((v) => v + 1);
       setBgMaskMap(blankBg);
       setParams((prev) => ({ ...prev, aspectRatio: 'original', unifySampleRgb: null }));
@@ -2137,14 +2100,13 @@ export default function App() {
                 workWidth={workWidth}
                 workHeight={workHeight}
                 config={oilConfig}
-                detailMask={oilDetailMask}
+                detailMaskRef={oilDetailMaskRef}
                 maskSize={BRUSH_GRID_SIZE}
                 maskVersion={oilMaskVersion}
                 brushActive={oilBrushActive}
                 brushPolarity={oilBrushPolarity}
                 brushRadiusNorm={oilBrushSize}
                 showMask={oilShowMask}
-                onBrushPaint={handleOilBrushPaint}
                 onBrushStrokeEnd={handleOilBrushStrokeEnd}
                 showOriginal={showOriginal}
                 splitCompare={splitCompare}
