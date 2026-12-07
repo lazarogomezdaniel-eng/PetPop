@@ -23,6 +23,7 @@ interface GlassWarpCanvasProps {
   brushRadiusNorm: number;
   brushTransparency: number;
   showMask: boolean;
+  onBrushStrokeStart?: () => void;
   onBrushStrokeEnd: () => void;
   showOriginal: boolean;
   splitCompare: boolean;
@@ -76,6 +77,7 @@ export const GlassWarpCanvas: React.FC<GlassWarpCanvasProps> = ({
   brushRadiusNorm,
   brushTransparency,
   showMask,
+  onBrushStrokeStart,
   onBrushStrokeEnd,
   showOriginal,
   splitCompare,
@@ -385,7 +387,7 @@ export const GlassWarpCanvas: React.FC<GlassWarpCanvasProps> = ({
       onPointerDown={(e) => {
         if (splitCompare) {
           setDraggingSplit(true);
-          (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+          try { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
           updateSplitFromClientX(e.clientX);
           return;
         }
@@ -395,10 +397,11 @@ export const GlassWarpCanvas: React.FC<GlassWarpCanvasProps> = ({
         if (!pt) return;
 
         if (brushActive) {
+          onBrushStrokeStart?.();
           isPaintingRef.current = true;
           lastPointRef.current = pt;
           cursorNormRef.current = pt;
-          (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+          try { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
           const effectivePolarity: BrushPolarity = e.altKey
             ? brushPolarity === 'add'
               ? 'subtract'

@@ -16,13 +16,10 @@ import {
   Home,
   Image as ImageIcon,
   Layers,
-  Palette,
   Pause,
   Play,
-  RotateCcw,
   Sliders,
   Sparkles,
-  Trash2,
   Upload,
   Waves,
 } from 'lucide-react';
@@ -58,6 +55,7 @@ import {
   downloadSilhouetteEchoStoryPng,
   SilhouetteEchoCanvas,
 } from './components/SilhouetteEchoCanvas';
+import { StudioBrushPanel } from './components/StudioBrushPanel';
 import { StudioCanvas } from './components/StudioCanvas';
 import { SAMPLE_PORTRAITS, type SamplePortrait } from './data/samples';
 import {
@@ -137,18 +135,17 @@ const BRUSH_GRID_SIZE = 128;
 const MAX_WORK_SIDE = 960;
 
 type EngineMode = 'poly' | 'dots' | 'scanline' | 'echo' | 'fluid' | 'fluted' | 'oil';
-type DockTab =
-  | 'dots'
-  | 'scanline'
-  | 'echo'
-  | 'fluid'
-  | 'fluted'
-  | 'oil'
-  | 'brushes'
-  | 'geometry'
-  | 'color'
-  | 'frames'
-  | 'export';
+type DockTab = 'adjust' | 'brush' | 'frames' | 'export';
+
+const ENGINE_HAS_BRUSH: Record<EngineMode, boolean> = {
+  poly: true,
+  dots: false,
+  scanline: false,
+  echo: false,
+  fluid: true,
+  fluted: true,
+  oil: true,
+};
 
 const DEFAULT_PARAMS: StudioParams = {
   density: 950,
@@ -488,7 +485,7 @@ const FLUID_LABELS: Record<
     clearMask: 'Limpiar',
     invert: 'Invertir refracción',
     dropsLabel: 'Puntos de gota',
-    dropsHint: 'Desactiva el pincel y toca el lienzo para añadir gotas (máx. 5)',
+    dropsHint: 'Toca el lienzo para añadir gotas (máx. 5)',
     addDrop: '+ Gota',
     clearDrops: '1 centro',
     animateOn: 'Pausar agua',
@@ -524,7 +521,7 @@ const FLUID_LABELS: Record<
     clearMask: 'Clear',
     invert: 'Invert refraction',
     dropsLabel: 'Drop points',
-    dropsHint: 'Toggle brush off and tap canvas to place drops (max 5)',
+    dropsHint: 'Tap canvas to place drops (max 5)',
     addDrop: '+ Drop',
     clearDrops: '1 center',
     animateOn: 'Pause water',
@@ -560,7 +557,7 @@ const FLUID_LABELS: Record<
     clearMask: 'Effacer',
     invert: 'Inverser réfraction',
     dropsLabel: 'Points de goutte',
-    dropsHint: 'Désactivez le pinceau et touchez le canevas (max 5)',
+    dropsHint: 'Touchez le canevas pour ajouter des gouttes (max 5)',
     addDrop: '+ Goutte',
     clearDrops: '1 centre',
     animateOn: 'Pause eau',
@@ -635,7 +632,7 @@ const FLUTED_LABELS: Record<
     ribAngle: 'Ángulo',
     ribShading: 'Relieve especular',
     focusClear: 'Claridad focal',
-    focusHint: 'Desactiva el pincel para mover el foco radial',
+    focusHint: 'Arrastra en el lienzo para mover el foco radial',
     brushTitle: 'Pincel Transparencia',
     brushHint: 'Pinta sobre ojos o rostro para transparentar el vidrio y revelar la foto nítida',
     brushAdd: '+ Pintar',
@@ -677,7 +674,7 @@ const FLUTED_LABELS: Record<
     ribAngle: 'Angle',
     ribShading: 'Specular shading',
     focusClear: 'Focus clarity',
-    focusHint: 'Toggle brush off to drag radial focus',
+    focusHint: 'Drag on canvas to move radial focus',
     brushTitle: 'Transparency Brush',
     brushHint: 'Paint over eyes or face to make the glass transparent and reveal crisp details',
     brushAdd: '+ Paint',
@@ -719,7 +716,7 @@ const FLUTED_LABELS: Record<
     ribAngle: 'Angle',
     ribShading: 'Relief spéculaire',
     focusClear: 'Clarté focale',
-    focusHint: 'Désactivez le pinceau pour déplacer le foyer radial',
+    focusHint: 'Glissez sur le canevas pour déplacer le foyer radial',
     brushTitle: 'Pinceau Transparence',
     brushHint: 'Peignez sur les yeux ou le visage pour rendre le verre transparent et net',
     brushAdd: '+ Peindre',
@@ -1103,8 +1100,16 @@ export default function App() {
           homeTitle: 'Home / Change photo',
           cameraCta: 'Camera',
           galleryLabel: 'Gallery',
+          photoShort: 'Photo',
           switchLangTitle: 'Switch language (ES / EN / FR)',
           maskPrefix: 'Mask',
+          adjustTab: 'Adjust',
+          brushTab: 'Brush',
+          brushActiveBadge: 'Active',
+          brushAdd: '+ Paint',
+          brushErase: '− Erase',
+          brushSize: 'Brush size',
+          showZone: 'Show zone',
           exportTab: 'Export',
           exportHeading: 'Export & Share',
           dockExpandAria: 'Expand or collapse panel',
@@ -1117,8 +1122,16 @@ export default function App() {
             homeTitle: 'Accueil / Changer photo',
             cameraCta: 'Caméra',
             galleryLabel: 'Galerie',
+            photoShort: 'Photo',
             switchLangTitle: 'Changer de langue (ES / EN / FR)',
             maskPrefix: 'Masque',
+            adjustTab: 'Réglages',
+            brushTab: 'Pinceau',
+            brushActiveBadge: 'Actif',
+            brushAdd: '+ Peindre',
+            brushErase: '− Effacer',
+            brushSize: 'Taille pinceau',
+            showZone: 'Voir zone',
             exportTab: 'Exporter',
             exportHeading: 'Exporter et Partager',
             dockExpandAria: 'Déplier ou replier le panneau',
@@ -1130,8 +1143,16 @@ export default function App() {
             homeTitle: 'Inicio / Cambiar foto',
             cameraCta: 'Cámara',
             galleryLabel: 'Galería',
+            photoShort: 'Foto',
             switchLangTitle: 'Cambiar idioma (ES / EN / FR)',
             maskPrefix: 'Máscara',
+            adjustTab: 'Ajustes',
+            brushTab: 'Pincel',
+            brushActiveBadge: 'Activo',
+            brushAdd: '+ Pintar',
+            brushErase: '− Borrar',
+            brushSize: 'Tamaño pincel',
+            showZone: 'Ver zona',
             exportTab: 'Exportar',
             exportHeading: 'Exportar y Compartir',
             dockExpandAria: 'Expandir o contraer panel',
@@ -1143,7 +1164,7 @@ export default function App() {
   // LolyLine-style Welcome Landing & Collapsible Dock state
   const [showLanding, setShowLanding] = useState<boolean>(false);
   const [dockExpanded, setDockExpanded] = useState<boolean>(false);
-  const [dockTab, setDockTab] = useState<DockTab>('brushes');
+  const [dockTab, setDockTab] = useState<DockTab>('adjust');
   const [exportBusyKey, setExportBusyKey] = useState<string | null>(null);
   const [exportToast, setExportToast] = useState<string | null>(null);
   const [billingStore, setBillingStore] = useState<'play' | 'amazon' | 'web'>('web');
@@ -1168,7 +1189,7 @@ export default function App() {
   const [fluidAnimate, setFluidAnimate] = useState<boolean>(false);
   const fluidMaskRef = useRef<Float32Array>(new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE));
   const [fluidMaskVersion, setFluidMaskVersion] = useState<number>(0);
-  const [fluidBrushActive, setFluidBrushActive] = useState<boolean>(true);
+  const [fluidUndoStack, setFluidUndoStack] = useState<Float32Array[]>([]);
   const [fluidBrushPolarity, setFluidBrushPolarity] = useState<BrushPolarity>('add');
   const [fluidBrushSize, setFluidBrushSize] = useState<number>(0.08);
   const [fluidBrushTransparency, setFluidBrushTransparency] = useState<number>(0.95);
@@ -1176,7 +1197,7 @@ export default function App() {
   const [flutedConfig, setFlutedConfig] = useState<FlutedGlassConfig>(FLUTED_GLASS_CONFIG);
   const flutedMaskRef = useRef<Float32Array>(new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE));
   const [flutedMaskVersion, setFlutedMaskVersion] = useState<number>(0);
-  const [flutedBrushActive, setFlutedBrushActive] = useState<boolean>(true);
+  const [flutedUndoStack, setFlutedUndoStack] = useState<Float32Array[]>([]);
   const [flutedBrushPolarity, setFlutedBrushPolarity] = useState<BrushPolarity>('add');
   const [flutedBrushSize, setFlutedBrushSize] = useState<number>(0.08);
   const [flutedBrushTransparency, setFlutedBrushTransparency] = useState<number>(0.95);
@@ -1184,7 +1205,7 @@ export default function App() {
   const [oilConfig, setOilConfig] = useState<ImpastoOilConfig>(IMPASTO_OIL_CONFIG);
   const oilDetailMaskRef = useRef<Float32Array>(createInitialBrushMap(SAMPLE_PORTRAITS[0].focalEyes));
   const [oilMaskVersion, setOilMaskVersion] = useState<number>(0);
-  const [oilBrushActive, setOilBrushActive] = useState<boolean>(true);
+  const [oilUndoStack, setOilUndoStack] = useState<Float32Array[]>([]);
   const [oilBrushPolarity, setOilBrushPolarity] = useState<BrushPolarity>('add');
   const [oilBrushSize, setOilBrushSize] = useState<number>(0.065);
   const [oilBrushTransparency, setOilBrushTransparency] = useState<number>(0.85);
@@ -1237,33 +1258,15 @@ export default function App() {
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const maskInputRef = useRef<HTMLInputElement | null>(null);
 
-  const getPrimaryTabForEngine = useCallback((eng: EngineMode): DockTab => {
-    if (eng === 'dots') return 'dots';
-    if (eng === 'scanline') return 'scanline';
-    if (eng === 'echo') return 'echo';
-    if (eng === 'fluid') return 'fluid';
-    if (eng === 'fluted') return 'fluted';
-    if (eng === 'oil') return 'oil';
-    return 'brushes';
-  }, []);
-
   const handleSelectEngineMode = useCallback(
     (nextEngine: EngineMode) => {
       setEngineMode(nextEngine);
       if (!frameView) {
-        setDockTab(getPrimaryTabForEngine(nextEngine));
+        setDockTab('adjust');
       }
     },
-    [frameView, getPrimaryTabForEngine]
+    [frameView]
   );
-
-  const handleToggleFrameView = useCallback(() => {
-    setFrameView((prev) => {
-      const next = !prev;
-      setDockTab(next ? 'frames' : getPrimaryTabForEngine(engineMode));
-      return next;
-    });
-  }, [engineMode, getPrimaryTabForEngine]);
 
   const handleDotOptionsChange = useCallback(
     (patch: Partial<typeof DEFAULT_DOT_OPTIONS>) => {
@@ -1301,34 +1304,76 @@ export default function App() {
     setOilConfig((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  const handleOilBrushStrokeStart = useCallback(() => {
+    const snapshot = new Float32Array(oilDetailMaskRef.current);
+    setOilUndoStack((prev) => [...prev.slice(-14), snapshot]);
+  }, []);
+
   const handleOilBrushStrokeEnd = useCallback(() => {
     setOilMaskVersion((v) => v + 1);
   }, []);
 
-  const handleClearOilMask = useCallback(() => {
-    const empty = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
-    oilDetailMaskRef.current = empty;
+  const handleUndoOilMask = useCallback(() => {
+    if (oilUndoStack.length === 0) return;
+    const prevMask = oilUndoStack[oilUndoStack.length - 1];
+    oilDetailMaskRef.current = new Float32Array(prevMask);
+    setOilUndoStack((prev) => prev.slice(0, -1));
     setOilMaskVersion((v) => v + 1);
+  }, [oilUndoStack]);
+
+  const handleClearOilMask = useCallback(() => {
+    const snapshot = new Float32Array(oilDetailMaskRef.current);
+    setOilUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    oilDetailMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+    setOilMaskVersion((v) => v + 1);
+  }, []);
+
+  const handleFlutedBrushStrokeStart = useCallback(() => {
+    const snapshot = new Float32Array(flutedMaskRef.current);
+    setFlutedUndoStack((prev) => [...prev.slice(-14), snapshot]);
   }, []);
 
   const handleFlutedBrushStrokeEnd = useCallback(() => {
     setFlutedMaskVersion((v) => v + 1);
   }, []);
 
+  const handleUndoFlutedMask = useCallback(() => {
+    if (flutedUndoStack.length === 0) return;
+    const prevMask = flutedUndoStack[flutedUndoStack.length - 1];
+    flutedMaskRef.current = new Float32Array(prevMask);
+    setFlutedUndoStack((prev) => prev.slice(0, -1));
+    setFlutedMaskVersion((v) => v + 1);
+  }, [flutedUndoStack]);
+
   const handleClearFlutedMask = useCallback(() => {
-    const empty = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
-    flutedMaskRef.current = empty;
+    const snapshot = new Float32Array(flutedMaskRef.current);
+    setFlutedUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    flutedMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
     setFlutedMaskVersion((v) => v + 1);
     setFlutedConfig((prev) => (prev.focusClear > 0 ? { ...prev, focusClear: 0 } : prev));
+  }, []);
+
+  const handleFluidBrushStrokeStart = useCallback(() => {
+    const snapshot = new Float32Array(fluidMaskRef.current);
+    setFluidUndoStack((prev) => [...prev.slice(-14), snapshot]);
   }, []);
 
   const handleFluidBrushStrokeEnd = useCallback(() => {
     setFluidMaskVersion((v) => v + 1);
   }, []);
 
+  const handleUndoFluidMask = useCallback(() => {
+    if (fluidUndoStack.length === 0) return;
+    const prevMask = fluidUndoStack[fluidUndoStack.length - 1];
+    fluidMaskRef.current = new Float32Array(prevMask);
+    setFluidUndoStack((prev) => prev.slice(0, -1));
+    setFluidMaskVersion((v) => v + 1);
+  }, [fluidUndoStack]);
+
   const handleClearFluidMask = useCallback(() => {
-    const empty = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
-    fluidMaskRef.current = empty;
+    const snapshot = new Float32Array(fluidMaskRef.current);
+    setFluidUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    fluidMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
     setFluidMaskVersion((v) => v + 1);
   }, []);
 
@@ -1586,6 +1631,25 @@ export default function App() {
     return false;
   }, [brushMap, bgMaskMap, brushVersion]);
 
+  const hasOilMask = useMemo(() => {
+    const m = oilDetailMaskRef.current;
+    for (let i = 0; i < m.length; i++) if (m[i] > 0.02) return true;
+    return false;
+  }, [oilMaskVersion]);
+
+  const hasFlutedMask = useMemo(() => {
+    if (flutedConfig.focusClear > 0.005) return true;
+    const m = flutedMaskRef.current;
+    for (let i = 0; i < m.length; i++) if (m[i] > 0.02) return true;
+    return false;
+  }, [flutedMaskVersion, flutedConfig.focusClear]);
+
+  const hasFluidMask = useMemo(() => {
+    const m = fluidMaskRef.current;
+    for (let i = 0; i < m.length; i++) if (m[i] > 0.02) return true;
+    return false;
+  }, [fluidMaskVersion]);
+
   // Initialize off-main-thread Web Worker once
   useEffect(() => {
     const worker = new Worker(new URL('./engine/lowpoly.worker.ts', import.meta.url), {
@@ -1629,6 +1693,9 @@ export default function App() {
       setBgMaskMap(emptyBg);
       setParams((prev) => ({ ...prev, unifySampleRgb: null }));
       setUndoStack([]);
+      setOilUndoStack([]);
+      setFlutedUndoStack([]);
+      setFluidUndoStack([]);
       setBrushVersion((v) => v + 1);
       setHighlightPbnIndex(null);
       setShowLanding(false);
@@ -1661,6 +1728,9 @@ export default function App() {
       setBgMaskMap(blankBg);
       setParams((prev) => ({ ...prev, aspectRatio: 'original', unifySampleRgb: null }));
       setUndoStack([]);
+      setOilUndoStack([]);
+      setFlutedUndoStack([]);
+      setFluidUndoStack([]);
       setBrushVersion((v) => v + 1);
       setHighlightPbnIndex(null);
       setSplitCompare(false);
@@ -1764,13 +1834,11 @@ export default function App() {
   }, [sourceCanvas, workWidth, workHeight, params, mode, brushVersion]);
 
   const handleBrushStrokeStart = useCallback(() => {
-    setUndoStack((prev) => [
-      ...prev.slice(-14),
-      {
-        brush: new Float32Array(brushMapRef.current),
-        bgMask: new Float32Array(bgMaskMapRef.current),
-      },
-    ]);
+    const snapshot = {
+      brush: new Float32Array(brushMapRef.current),
+      bgMask: new Float32Array(bgMaskMapRef.current),
+    };
+    setUndoStack((prev) => [...prev.slice(-14), snapshot]);
   }, []);
 
   const handleBrushPaint = useCallback(
@@ -1885,26 +1953,22 @@ export default function App() {
   }, []);
 
   const handleUndoBrush = useCallback(() => {
-    setUndoStack((prev) => {
-      if (prev.length === 0) return prev;
-      const last = prev[prev.length - 1];
-      brushMapRef.current = new Float32Array(last.brush);
-      bgMaskMapRef.current = new Float32Array(last.bgMask);
-      setBrushMap(new Float32Array(last.brush));
-      setBgMaskMap(new Float32Array(last.bgMask));
-      setBrushVersion((v) => v + 1);
-      return prev.slice(0, -1);
-    });
-  }, []);
+    if (undoStack.length === 0) return;
+    const last = undoStack[undoStack.length - 1];
+    brushMapRef.current = new Float32Array(last.brush);
+    bgMaskMapRef.current = new Float32Array(last.bgMask);
+    setBrushMap(new Float32Array(last.brush));
+    setBgMaskMap(new Float32Array(last.bgMask));
+    setUndoStack((prev) => prev.slice(0, -1));
+    setBrushVersion((v) => v + 1);
+  }, [undoStack]);
 
   const handleClearBrush = useCallback(() => {
-    setUndoStack((prev) => [
-      ...prev.slice(-14),
-      {
-        brush: new Float32Array(brushMapRef.current),
-        bgMask: new Float32Array(bgMaskMapRef.current),
-      },
-    ]);
+    const snapshot = {
+      brush: new Float32Array(brushMapRef.current),
+      bgMask: new Float32Array(bgMaskMapRef.current),
+    };
+    setUndoStack((prev) => [...prev.slice(-14), snapshot]);
     const emptyBrush = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
     const emptyBg = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
     brushMapRef.current = emptyBrush;
@@ -2063,39 +2127,139 @@ export default function App() {
 
       {/* MAIN STUDIO AREA (TOP BAR + INTERACTIVE CANVAS STAGE) */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#07080c]">
-        {/* LolyLine-style Compact Dark Top Bar */}
-        <header className="h-12 px-1.5 sm:px-4 bg-[#141822] border-b border-[#2b334b] flex items-center justify-between gap-1 sm:gap-1.5 shrink-0 z-20">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setShowLanding(true)}
-              title={uiText.homeTitle}
-              className="p-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] hover:border-[#5fa4f9] text-[#f0f2f8] cursor-pointer"
-            >
-              <Home className="w-4 h-4 text-[#5fa4f9]" />
-            </button>
-            <span className="hidden sm:inline font-bold text-sm tracking-tight text-white shrink-0">
-              PopPet
-            </span>
-            <span className="hidden xl:inline-flex items-center px-2 py-0.5 rounded-md bg-[#0e111a] border border-[#2b334b] font-mono-num text-[11px] text-[#5fa4f9] whitespace-nowrap shrink-0">
-              {engineMode === 'dots'
-                ? `${dotOptions.cols}× · ${dotText.modes[dotOptions.silhouetteMode].name}`
-                : engineMode === 'scanline'
-                  ? `${scanlineOptions.lineCount} ${uiText.units.lines} · ${scanlineOptions.reliefHeight}px`
-                  : engineMode === 'echo'
-                    ? `${echoOptions.layerCount}× · ${echoOptions.echoAngle}°`
-                    : engineMode === 'fluid'
-                      ? `${fluidOptions.distortion} · ${fluidOptions.dropOrigins.length}/5`
-                      : engineMode === 'fluted'
-                        ? `${flutedConfig.ribCount}× · ${flutedConfig.ribAngle}°`
-                        : engineMode === 'oil'
-                          ? `${oilConfig.strokeScale.toFixed(2)}× · #${oilConfig.seed}`
-                          : `${triangles.length.toLocaleString()} Δ${polyStyle === 'pbn' ? ' · PBN' : ''}`}
-            </span>
+        {/* Pro Studio Header: 2 clean rows on Phone & Tablet Portrait, 1 sleek row on Tablet Landscape & Desktop */}
+        <header className="safe-top bg-[#141822] border-b border-[#2b334b] shrink-0 z-20">
+          <div className="h-11 lg:h-12 px-2.5 sm:px-4 flex items-center justify-between gap-2">
+            {/* Left: Home + Brand + Metric Pill */}
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => setShowLanding(true)}
+                title={uiText.homeTitle}
+                className="p-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] hover:border-[#5fa4f9] text-[#f0f2f8] cursor-pointer shrink-0"
+              >
+                <Home className="w-4 h-4 text-[#5fa4f9]" />
+              </button>
+              <span className="font-bold text-sm tracking-tight text-white shrink-0">
+                PopPet
+              </span>
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-[#0e111a] border border-[#2b334b] font-mono-num text-[11px] text-[#5fa4f9] whitespace-nowrap shrink-0">
+                {engineMode === 'dots'
+                  ? `${dotOptions.cols}× · ${dotText.modes[dotOptions.silhouetteMode].name}`
+                  : engineMode === 'scanline'
+                    ? `${scanlineOptions.lineCount} ${uiText.units.lines} · ${scanlineOptions.reliefHeight}px`
+                    : engineMode === 'echo'
+                      ? `${echoOptions.layerCount}× · ${echoOptions.echoAngle}°`
+                      : engineMode === 'fluid'
+                        ? `${fluidOptions.distortion} · ${fluidOptions.dropOrigins.length}/5`
+                        : engineMode === 'fluted'
+                          ? `${flutedConfig.ribCount}× · ${flutedConfig.ribAngle}°`
+                          : engineMode === 'oil'
+                            ? `${oilConfig.strokeScale.toFixed(2)}× · #${oilConfig.seed}`
+                            : `${triangles.length.toLocaleString()} Δ${polyStyle === 'pbn' ? ' · PBN' : ''}`}
+              </span>
+            </div>
+
+            {/* Center: 7 Studio Engines inline on wide Desktop (xl+) */}
+            <div className="hidden xl:flex items-center gap-0.5 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b] min-w-0 overflow-x-auto no-scrollbar">
+              {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted', 'oil'] as EngineMode[]).map((mKey) => {
+                const label =
+                  mKey === 'poly'
+                    ? 'Poly'
+                    : mKey === 'dots'
+                      ? dotText.engineLabel
+                      : mKey === 'scanline'
+                        ? scanText.engineLabel
+                        : mKey === 'echo'
+                          ? echoText.engineLabel
+                          : mKey === 'fluid'
+                            ? fluidText.engineLabel
+                            : mKey === 'fluted'
+                              ? flutedText.engineLabel
+                              : oilText.engineLabel;
+                const active = engineMode === mKey;
+                return (
+                  <button
+                    key={mKey}
+                    type="button"
+                    onClick={() => handleSelectEngineMode(mKey)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]/70 shadow-sm'
+                        : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Right Quick Actions (Photo, Compare, Original, Locale) */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handlePickGallery()}
+                title={s.changePhoto}
+                className="px-2.5 py-1.5 rounded-lg bg-[#1f3b60] border border-[#5fa4f9] text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:hidden">{uiText.photoShort}</span>
+                <span className="hidden sm:inline">{s.changePhoto}</span>
+              </button>
+
+              {!frameView && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSplitCompare((v) => !v);
+                      setShowOriginal(false);
+                    }}
+                    title={s.splitCompare}
+                    aria-label={s.splitCompare}
+                    className={`p-1.5 rounded-lg border text-xs cursor-pointer ${
+                      splitCompare
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                    }`}
+                  >
+                    <Columns2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={() => setShowOriginal(true)}
+                    onPointerUp={() => setShowOriginal(false)}
+                    onPointerLeave={() => setShowOriginal(false)}
+                    onClick={() => setShowOriginal((v) => !v)}
+                    title={s.holdOriginal}
+                    aria-label={s.holdOriginal}
+                    className={`p-1.5 rounded-lg border text-xs cursor-pointer ${
+                      showOriginal
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                    }`}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  setLocale((prev) => (prev === 'es' ? 'en' : prev === 'en' ? 'fr' : 'es'))
+                }
+                title={uiText.switchLangTitle}
+                className="px-2 py-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] hover:border-[#5fa4f9] text-[10.5px] font-bold uppercase text-[#f0f2f8] cursor-pointer"
+              >
+                {locale}
+              </button>
+            </div>
           </div>
 
-          {/* 4 Studio Engines (Poly · Puntos · Ondas · Eco) + Universal Marcos Toggle */}
-          <div className="flex items-center gap-0.5 bg-[#0b0d13] p-0.5 sm:p-1 rounded-lg border border-[#2b334b] min-w-0 overflow-x-auto no-scrollbar">
+          {/* Row 2 on Phone & Tablet (< xl): Full-width centered touch engine rail */}
+          <div className="xl:hidden px-2 py-1.5 bg-[#0b0d13] border-t border-[#2b334b]/80 flex items-center md:justify-center gap-1 overflow-x-auto no-scrollbar">
             {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted', 'oil'] as EngineMode[]).map((mKey) => {
               const label =
                 mKey === 'poly'
@@ -2120,88 +2284,16 @@ export default function App() {
                     handleSelectEngineMode(mKey);
                     e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                   }}
-                  className={`px-1.5 sm:px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-[11.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                     active
-                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]/60'
-                      : 'text-[#9aa2b8] hover:text-white'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9] shadow-sm'
+                      : 'bg-[#141822] text-[#9aa2b8] hover:text-white border border-[#2b334b]/70'
                   }`}
                 >
                   {label}
                 </button>
               );
             })}
-            <span className="w-px h-4 bg-[#2b334b] mx-0.5" />
-            <button
-              type="button"
-              onClick={handleToggleFrameView}
-              className={`flex items-center gap-0.5 sm:gap-1 px-1 sm:px-2 py-1 rounded-md text-[9.5px] sm:text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                frameView
-                  ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
-                  : 'text-[#9aa2b8] hover:text-white'
-              }`}
-            >
-              <Frame className="w-3 h-3" />
-              <span>{uiText.framesLabel}</span>
-            </button>
-          </div>
-
-          {/* Right Quick Actions (Photo, Compare, Original, Locale) */}
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => void handlePickGallery()}
-              title={s.changePhoto}
-              className="px-2 py-1.5 rounded-lg bg-[#1f3b60] border border-[#5fa4f9] text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{s.changePhoto}</span>
-            </button>
-
-            {!frameView && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSplitCompare((v) => !v);
-                    setShowOriginal(false);
-                  }}
-                  title={s.splitCompare}
-                  className={`p-1.5 rounded-lg border text-xs cursor-pointer ${
-                    splitCompare
-                      ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                      : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
-                  }`}
-                >
-                  <Columns2 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onPointerDown={() => setShowOriginal(true)}
-                  onPointerUp={() => setShowOriginal(false)}
-                  onPointerLeave={() => setShowOriginal(false)}
-                  onClick={() => setShowOriginal((v) => !v)}
-                  title={s.holdOriginal}
-                  className={`p-1.5 rounded-lg border text-xs cursor-pointer ${
-                    showOriginal
-                      ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                      : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
-                  }`}
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                </button>
-              </>
-            )}
-
-            <button
-              type="button"
-              onClick={() =>
-                setLocale((prev) => (prev === 'es' ? 'en' : prev === 'en' ? 'fr' : 'es'))
-              }
-              title={uiText.switchLangTitle}
-              className="px-2 py-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] hover:border-[#5fa4f9] text-[10px] font-bold uppercase text-[#f0f2f8] cursor-pointer"
-            >
-              {locale}
-            </button>
           </div>
         </header>
 
@@ -2267,11 +2359,12 @@ export default function App() {
                 transparencyMaskRef={fluidMaskRef}
                 maskSize={BRUSH_GRID_SIZE}
                 maskVersion={fluidMaskVersion}
-                brushActive={fluidBrushActive}
+                brushActive={dockTab === 'brush' && !frameView}
                 brushPolarity={fluidBrushPolarity}
                 brushRadiusNorm={fluidBrushSize}
                 brushTransparency={fluidBrushTransparency}
                 showMask={fluidShowMask}
+                onBrushStrokeStart={handleFluidBrushStrokeStart}
                 onBrushStrokeEnd={handleFluidBrushStrokeEnd}
                 showOriginal={showOriginal}
                 splitCompare={splitCompare}
@@ -2290,11 +2383,12 @@ export default function App() {
                 transparencyMaskRef={flutedMaskRef}
                 maskSize={BRUSH_GRID_SIZE}
                 maskVersion={flutedMaskVersion}
-                brushActive={flutedBrushActive}
+                brushActive={dockTab === 'brush' && !frameView}
                 brushPolarity={flutedBrushPolarity}
                 brushRadiusNorm={flutedBrushSize}
                 brushTransparency={flutedBrushTransparency}
                 showMask={flutedShowMask}
+                onBrushStrokeStart={handleFlutedBrushStrokeStart}
                 onBrushStrokeEnd={handleFlutedBrushStrokeEnd}
                 onFocalOriginChange={(focalOrigin) => handleFlutedConfigChange({ focalOrigin })}
                 showOriginal={showOriginal}
@@ -2313,11 +2407,12 @@ export default function App() {
                 detailMaskRef={oilDetailMaskRef}
                 maskSize={BRUSH_GRID_SIZE}
                 maskVersion={oilMaskVersion}
-                brushActive={oilBrushActive}
+                brushActive={dockTab === 'brush' && !frameView}
                 brushPolarity={oilBrushPolarity}
                 brushRadiusNorm={oilBrushSize}
                 brushTransparency={oilBrushTransparency}
                 showMask={oilShowMask}
+                onBrushStrokeStart={handleOilBrushStrokeStart}
                 onBrushStrokeEnd={handleOilBrushStrokeEnd}
                 showOriginal={showOriginal}
                 splitCompare={splitCompare}
@@ -2336,7 +2431,7 @@ export default function App() {
                 bgMaskMap={bgMaskMap}
                 brushWidth={BRUSH_GRID_SIZE}
                 brushHeight={BRUSH_GRID_SIZE}
-                brushTool={brushTool}
+                brushTool={dockTab === 'brush' && !frameView ? brushTool : 'none'}
                 brushPolarity={brushPolarity}
                 brushRadiusNorm={brushSize}
                 showBrushMask={showBrushMask}
@@ -2401,107 +2496,79 @@ export default function App() {
         </div>
       </div>
 
-      {/* LOLYLINE-STYLE DARK STUDIO DOCK (BOTTOM ON MOBILE, SIDEBAR ON DESKTOP) */}
+      {/* UNIFIED PRO STUDIO DOCK (BOTTOM ON PHONE/TABLET PORTRAIT, SIDEBAR ON TABLET LANDSCAPE/DESKTOP) */}
       <aside
         id="studioDock"
-        className={`w-full lg:w-[385px] bg-[#141822] border-t lg:border-t-0 lg:border-l border-[#2b334b] flex flex-col shrink-0 z-30 transition-all duration-200 ${
-          dockExpanded ? 'max-h-[70dvh]' : 'max-h-[42dvh]'
+        className={`safe-bottom w-full lg:w-[385px] bg-[#141822] border-t lg:border-t-0 lg:border-l border-[#2b334b] flex flex-col shrink-0 z-30 transition-all duration-200 ${
+          dockExpanded
+            ? 'max-h-[70dvh]'
+            : dockTab === 'brush'
+              ? 'max-h-[36dvh] md:max-h-[32dvh]'
+              : 'max-h-[42dvh] md:max-h-[38dvh]'
         } lg:max-h-none lg:h-full`}
       >
-        {/* Dock Tab Bar + Expand Toggle on Mobile */}
-        <div className="flex items-center justify-between gap-1 px-1.5 py-1.5 bg-[#0b0d13] border-b border-[#2b334b] shrink-0">
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1">
-            {(
-              engineMode === 'dots'
-                ? [
-                    { id: 'dots', label: dotText.tabLabel, icon: <CircleDot className="w-3.5 h-3.5 shrink-0" /> },
-                    { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
-                    { id: 'export', label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
-                  ]
-                : engineMode === 'scanline'
+        {/* Universal Dock Tab Bar: Adjust · [Brush] · Frames · Export */}
+        <div className="bg-[#0b0d13] border-b border-[#2b334b] shrink-0">
+          <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 md:max-w-2xl md:mx-auto lg:max-w-none w-full">
+            <div className="flex items-center gap-1 flex-1 min-w-0">
+              {(
+                ENGINE_HAS_BRUSH[engineMode]
                   ? [
-                      { id: 'scanline', label: scanText.tabLabel, icon: <Waves className="w-3.5 h-3.5 shrink-0" /> },
-                      { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
-                      { id: 'export', label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
+                      { id: 'adjust' as DockTab, label: uiText.adjustTab, icon: <Sliders className="w-3.5 h-3.5 shrink-0" /> },
+                      { id: 'brush' as DockTab, label: uiText.brushTab, icon: <Brush className="w-3.5 h-3.5 shrink-0" /> },
+                      { id: 'frames' as DockTab, label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
+                      { id: 'export' as DockTab, label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
                     ]
-                  : engineMode === 'echo'
-                    ? [
-                        { id: 'echo', label: echoText.tabLabel, icon: <Layers className="w-3.5 h-3.5 shrink-0" /> },
-                        { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
-                        { id: 'export', label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
-                      ]
-                    : engineMode === 'fluid'
-                      ? [
-                          { id: 'fluid', label: fluidText.tabLabel, icon: <Droplets className="w-3.5 h-3.5 shrink-0" /> },
-                          { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
-                          { id: 'export', label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
-                        ]
-                      : engineMode === 'fluted'
-                        ? [
-                            { id: 'fluted', label: flutedText.tabLabel, icon: <Columns3 className="w-3.5 h-3.5 shrink-0" /> },
-                            { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
-                            { id: 'export', label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
-                          ]
-                        : engineMode === 'oil'
-                          ? [
-                              { id: 'oil', label: oilText.tabLabel, icon: <Brush className="w-3.5 h-3.5 shrink-0" /> },
-                              { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
-                              { id: 'export', label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
-                            ]
-                          : [
-                              { id: 'brushes', label: s.tabBrushes, icon: <Sparkles className="w-3 h-3 shrink-0" /> },
-                              { id: 'geometry', label: s.tabGeometry, icon: <Sliders className="w-3 h-3 shrink-0" /> },
-                              { id: 'color', label: s.tabColor, icon: <Palette className="w-3 h-3 shrink-0" /> },
-                              { id: 'frames', label: s.tabFrames, icon: <Frame className="w-3 h-3 shrink-0" /> },
-                              { id: 'export', label: uiText.exportTab, icon: <Download className="w-3 h-3 shrink-0" /> },
-                            ]
-            ).map((tab) => {
-              const active = dockTab === tab.id;
-              const isPolyTabs = engineMode === 'poly';
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={(e) => {
-                    const nextTab = tab.id as DockTab;
-                    setDockTab(nextTab);
-                    if (nextTab === 'frames') {
-                      setFrameView(true);
-                    } else if (nextTab !== 'export') {
-                      setFrameView(false);
-                    }
-                    e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-                  }}
-                  className={`flex items-center justify-center rounded-lg font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                    isPolyTabs
-                      ? 'flex-1 gap-1 px-1 py-1.5 text-[10px]'
-                      : 'flex-1 gap-1.5 px-2.5 py-1.5 text-[11px]'
-                  } ${
-                    active
-                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
-                      : 'text-[#9aa2b8] hover:text-white bg-[#141822] border border-transparent'
-                  }`}
-                >
-                  {tab.icon}
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+                  : [
+                      { id: 'adjust' as DockTab, label: uiText.adjustTab, icon: <Sliders className="w-3.5 h-3.5 shrink-0" /> },
+                      { id: 'frames' as DockTab, label: s.tabFrames, icon: <Frame className="w-3.5 h-3.5 shrink-0" /> },
+                      { id: 'export' as DockTab, label: uiText.exportTab, icon: <Download className="w-3.5 h-3.5 shrink-0" /> },
+                    ]
+              ).map((tab) => {
+                const active = dockTab === tab.id;
+                const isBrushHighlight = tab.id === 'brush' && active;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setDockTab(tab.id);
+                      if (tab.id === 'frames') {
+                        setFrameView(true);
+                      } else if (tab.id !== 'export') {
+                        setFrameView(false);
+                      }
+                    }}
+                    className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-2 lg:py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                      isBrushHighlight
+                        ? 'bg-[#1e5236] text-white border border-[#1fd88a]'
+                        : active
+                          ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                          : 'text-[#9aa2b8] hover:text-white bg-[#141822] border border-transparent'
+                    }`}
+                  >
+                    {tab.icon}
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-          <button
-            type="button"
-            onClick={() => setDockExpanded((v) => !v)}
-            className="lg:hidden p-1.5 rounded-lg bg-[#1b2030] border border-[#2b334b] text-[#9aa2b8] hover:text-white cursor-pointer"
-            aria-label={uiText.dockExpandAria}
-          >
-            {dockExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
-          </button>
+            <button
+              type="button"
+              onClick={() => setDockExpanded((v) => !v)}
+              className="lg:hidden p-2 rounded-lg bg-[#1b2030] border border-[#2b334b] text-[#9aa2b8] hover:text-white cursor-pointer shrink-0"
+              aria-label={uiText.dockExpandAria}
+            >
+              {dockExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
 
-        {/* Scrollable Dock Content */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
-          {dockTab === 'oil' && (
+        {/* Scrollable Dock Content (centered max-w-2xl in tablet portrait for clean ergonomics) */}
+        <div className="flex-1 overflow-y-auto p-3">
+          <div className="md:max-w-2xl md:mx-auto lg:max-w-none space-y-2.5">
+          {dockTab === 'adjust' && engineMode === 'oil' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
@@ -2513,7 +2580,7 @@ export default function App() {
                     onClick={() =>
                       handleOilConfigChange({ seed: ((oilConfig.seed + 17) % 997) + 1 })
                     }
-                    className="px-2 py-1 rounded-md bg-[#1f3b60] border border-[#5fa4f9]/70 text-[10px] font-semibold text-white hover:bg-[#264a78] cursor-pointer"
+                    className="px-2 py-1 rounded-md bg-[#1f3b60] border border-[#5fa4f9]/70 text-[10px] font-semibold text-white hover:bg-[#264a78] whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {oilText.newBrushwork}
                   </button>
@@ -2571,111 +2638,6 @@ export default function App() {
                     );
                   })}
                 </div>
-              </div>
-
-              {/* Eyes / Detail Selector Brush */}
-              <div className="rounded-lg bg-[#141822] border border-[#2b334b] p-2.5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setOilBrushActive((v) => !v)}
-                    className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10.5px] font-bold cursor-pointer ${
-                      oilBrushActive
-                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                        : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
-                    }`}
-                  >
-                    <Sparkles className="w-3 h-3 text-[#5fa4f9]" />
-                    <span>{oilText.brushTitle}</span>
-                  </button>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setOilShowMask((v) => !v)}
-                      className={`px-2 py-1 rounded-md border text-[10px] font-semibold cursor-pointer ${
-                        oilShowMask
-                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                          : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8] hover:text-white'
-                      }`}
-                    >
-                      {oilText.showMask}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleClearOilMask}
-                      className="px-2 py-1 rounded-md bg-[#1b2030] border border-[#2b334b] hover:border-[#e05252] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
-                    >
-                      {oilText.clearMask}
-                    </button>
-                  </div>
-                </div>
-
-                {oilBrushActive && (
-                  <>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setOilBrushPolarity('add')}
-                        className={`py-1 px-2 rounded-md border text-[10.5px] font-semibold cursor-pointer ${
-                          oilBrushPolarity === 'add'
-                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                            : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
-                        }`}
-                      >
-                        {oilText.brushAdd}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setOilBrushPolarity('subtract')}
-                        className={`py-1 px-2 rounded-md border text-[10.5px] font-semibold cursor-pointer ${
-                          oilBrushPolarity === 'subtract'
-                            ? 'bg-[#5a3c14] border-[#f59f33] text-white'
-                            : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
-                        }`}
-                      >
-                        {oilText.brushErase}
-                      </button>
-                    </div>
-
-                    <div>
-                      <div className="flex justify-between text-[10px] mb-1">
-                        <span className="text-[#9aa2b8]">{oilText.brushSize}</span>
-                        <span className="font-mono-num text-white">
-                          {Math.round(oilBrushSize * 100)}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={2}
-                        max={16}
-                        step={1}
-                        value={Math.round(oilBrushSize * 100)}
-                        onChange={(e) => setOilBrushSize(Number(e.target.value) / 100)}
-                        className="loly-slider"
-                      />
-                    </div>
-                  </>
-                )}
-
-                <div>
-                  <div className="flex justify-between text-[10px] mb-1">
-                    <span className="text-[#9aa2b8]">{oilText.brushTransparency}</span>
-                    <span className="font-mono-num text-[#1fd88a] font-semibold">
-                      {Math.round(oilBrushTransparency * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.02}
-                    value={oilBrushTransparency}
-                    onChange={(e) => setOilBrushTransparency(Number(e.target.value))}
-                    className="loly-slider loly-slider-green"
-                  />
-                </div>
-
-                <p className="text-[10px] text-[#9aa2b8] leading-snug">{oilText.brushHint}</p>
               </div>
 
               {/* Stroke Scale + Aspect Ratio */}
@@ -2845,7 +2807,7 @@ export default function App() {
             </div>
           )}
 
-          {dockTab === 'fluted' && (
+          {dockTab === 'adjust' && engineMode === 'fluted' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
@@ -2862,111 +2824,6 @@ export default function App() {
                 >
                   {flutedText.reset}
                 </button>
-              </div>
-
-              {/* Transparency Brush Card */}
-              <div className="rounded-lg bg-[#141822] border border-[#2b334b] p-2.5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setFlutedBrushActive((v) => !v)}
-                    className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10.5px] font-bold cursor-pointer ${
-                      flutedBrushActive
-                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                        : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
-                    }`}
-                  >
-                    <Sparkles className="w-3 h-3 text-[#5fa4f9]" />
-                    <span>{flutedText.brushTitle}</span>
-                  </button>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setFlutedShowMask((v) => !v)}
-                      className={`px-2 py-1 rounded-md border text-[10px] font-semibold cursor-pointer ${
-                        flutedShowMask
-                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                          : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8] hover:text-white'
-                      }`}
-                    >
-                      {flutedText.showMask}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleClearFlutedMask}
-                      className="px-2 py-1 rounded-md bg-[#1b2030] border border-[#2b334b] hover:border-[#e05252] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
-                    >
-                      {flutedText.clearMask}
-                    </button>
-                  </div>
-                </div>
-
-                {flutedBrushActive && (
-                  <>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setFlutedBrushPolarity('add')}
-                        className={`py-1 px-2 rounded-md border text-[10.5px] font-semibold cursor-pointer ${
-                          flutedBrushPolarity === 'add'
-                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                            : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
-                        }`}
-                      >
-                        {flutedText.brushAdd}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFlutedBrushPolarity('subtract')}
-                        className={`py-1 px-2 rounded-md border text-[10.5px] font-semibold cursor-pointer ${
-                          flutedBrushPolarity === 'subtract'
-                            ? 'bg-[#5a3c14] border-[#f59f33] text-white'
-                            : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
-                        }`}
-                      >
-                        {flutedText.brushErase}
-                      </button>
-                    </div>
-
-                    <div>
-                      <div className="flex justify-between text-[10px] mb-1">
-                        <span className="text-[#9aa2b8]">{flutedText.brushSize}</span>
-                        <span className="font-mono-num text-white">
-                          {Math.round(flutedBrushSize * 100)}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={2}
-                        max={22}
-                        step={1}
-                        value={Math.round(flutedBrushSize * 100)}
-                        onChange={(e) => setFlutedBrushSize(Number(e.target.value) / 100)}
-                        className="loly-slider"
-                      />
-                    </div>
-                  </>
-                )}
-
-                <div>
-                  <div className="flex justify-between text-[10px] mb-1">
-                    <span className="text-[#9aa2b8]">{flutedText.brushTransparency}</span>
-                    <span className="font-mono-num text-[#1fd88a] font-semibold">
-                      {Math.round(flutedBrushTransparency * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.02}
-                    value={flutedBrushTransparency}
-                    onChange={(e) => setFlutedBrushTransparency(Number(e.target.value))}
-                    className="loly-slider loly-slider-green"
-                  />
-                </div>
-
-                <p className="text-[10px] text-[#9aa2b8] leading-snug">{flutedText.brushHint}</p>
               </div>
 
               {/* Quick Editorial Presets */}
@@ -3304,7 +3161,7 @@ export default function App() {
             </div>
           )}
 
-          {dockTab === 'fluid' && (
+          {dockTab === 'adjust' && engineMode === 'fluid' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
@@ -3314,7 +3171,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setFluidAnimate((v) => !v)}
-                    className={`px-2 py-1 rounded-md border text-[10px] font-semibold flex items-center gap-1 cursor-pointer ${
+                    className={`px-2 py-1 rounded-md border text-[10px] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
                       fluidAnimate
                         ? 'bg-[#1e5236] border-[#1fd88a] text-white'
                         : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
@@ -3340,111 +3197,6 @@ export default function App() {
                     {fluidText.reset}
                   </button>
                 </div>
-              </div>
-
-              {/* Transparency Brush Card */}
-              <div className="rounded-lg bg-[#141822] border border-[#2b334b] p-2.5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setFluidBrushActive((v) => !v)}
-                    className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10.5px] font-bold cursor-pointer ${
-                      fluidBrushActive
-                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                        : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
-                    }`}
-                  >
-                    <Sparkles className="w-3 h-3 text-[#5fa4f9]" />
-                    <span>{fluidText.brushTitle}</span>
-                  </button>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setFluidShowMask((v) => !v)}
-                      className={`px-2 py-1 rounded-md border text-[10px] font-semibold cursor-pointer ${
-                        fluidShowMask
-                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                          : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8] hover:text-white'
-                      }`}
-                    >
-                      {fluidText.showMask}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleClearFluidMask}
-                      className="px-2 py-1 rounded-md bg-[#1b2030] border border-[#2b334b] hover:border-[#e05252] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
-                    >
-                      {fluidText.clearMask}
-                    </button>
-                  </div>
-                </div>
-
-                {fluidBrushActive && (
-                  <>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setFluidBrushPolarity('add')}
-                        className={`py-1 px-2 rounded-md border text-[10.5px] font-semibold cursor-pointer ${
-                          fluidBrushPolarity === 'add'
-                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                            : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
-                        }`}
-                      >
-                        {fluidText.brushAdd}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFluidBrushPolarity('subtract')}
-                        className={`py-1 px-2 rounded-md border text-[10.5px] font-semibold cursor-pointer ${
-                          fluidBrushPolarity === 'subtract'
-                            ? 'bg-[#5a3c14] border-[#f59f33] text-white'
-                            : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
-                        }`}
-                      >
-                        {fluidText.brushErase}
-                      </button>
-                    </div>
-
-                    <div>
-                      <div className="flex justify-between text-[10px] mb-1">
-                        <span className="text-[#9aa2b8]">{fluidText.brushSize}</span>
-                        <span className="font-mono-num text-white">
-                          {Math.round(fluidBrushSize * 100)}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={2}
-                        max={22}
-                        step={1}
-                        value={Math.round(fluidBrushSize * 100)}
-                        onChange={(e) => setFluidBrushSize(Number(e.target.value) / 100)}
-                        className="loly-slider"
-                      />
-                    </div>
-                  </>
-                )}
-
-                <div>
-                  <div className="flex justify-between text-[10px] mb-1">
-                    <span className="text-[#9aa2b8]">{fluidText.brushTransparency}</span>
-                    <span className="font-mono-num text-[#1fd88a] font-semibold">
-                      {Math.round(fluidBrushTransparency * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.02}
-                    value={fluidBrushTransparency}
-                    onChange={(e) => setFluidBrushTransparency(Number(e.target.value))}
-                    className="loly-slider loly-slider-green"
-                  />
-                </div>
-
-                <p className="text-[10px] text-[#9aa2b8] leading-snug">{fluidText.brushHint}</p>
               </div>
 
               {/* Fluid Pattern Selector */}
@@ -3722,7 +3474,7 @@ export default function App() {
             </div>
           )}
 
-          {dockTab === 'echo' && (
+          {dockTab === 'adjust' && engineMode === 'echo' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
@@ -4021,7 +3773,7 @@ export default function App() {
             </div>
           )}
 
-          {dockTab === 'scanline' && (
+          {dockTab === 'adjust' && engineMode === 'scanline' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
@@ -4031,7 +3783,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setScanlineAnimate((v) => !v)}
-                    className={`px-2 py-1 rounded-md border text-[10px] font-semibold flex items-center gap-1 cursor-pointer ${
+                    className={`px-2 py-1 rounded-md border text-[10px] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
                       scanlineAnimate
                         ? 'bg-[#1e5236] border-[#1fd88a] text-white'
                         : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
@@ -4285,7 +4037,7 @@ export default function App() {
               </div>
             </div>
           )}
-          {dockTab === 'dots' && (
+          {dockTab === 'adjust' && engineMode === 'dots' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
@@ -4593,214 +4345,12 @@ export default function App() {
               </div>
             </div>
           )}
-          {dockTab === 'brushes' && (
-            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
-                  Poly · {s.tabBrushes}
-                </span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowBrushMask((v) => !v)}
-                    className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
-                      showBrushMask
-                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
-                    }`}
-                  >
-                    {s.showBrushMask}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={undoStack.length === 0}
-                    onClick={handleUndoBrush}
-                    title={s.undo}
-                    className="p-1 rounded-md bg-[#141822] border border-[#2b334b] text-[#9aa2b8] hover:text-white disabled:opacity-35 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!hasBrushStrokes}
-                    onClick={handleClearBrush}
-                    title={s.clearStrokes}
-                    className="p-1 rounded-md bg-[#141822] border border-[#2b334b] text-[#9aa2b8] hover:text-[#e05252] disabled:opacity-35 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {/* 3 Brush Tools */}
-              <div className="grid grid-cols-3 gap-1">
-                {(
-                  [
-                    { id: 'detail', label: s.brushDetailHint, icon: <Sparkles className="w-3 h-3 shrink-0" /> },
-                    { id: 'simplify', label: s.brushSimplify, icon: <Eraser className="w-3 h-3 shrink-0" /> },
-                    { id: 'unifyBg', label: s.brushUnifyBg, icon: <Layers className="w-3 h-3 shrink-0" /> },
-                  ] as { id: BrushTool; label: string; icon: React.ReactNode }[]
-                ).map((tool) => {
-                  const active = brushTool === tool.id;
-                  return (
-                    <button
-                      key={tool.id}
-                      type="button"
-                      onClick={() => setBrushTool(tool.id)}
-                      className={`py-2 px-1.5 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                        active
-                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
-                          : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
-                      }`}
-                    >
-                      {tool.icon}
-                      <span className="truncate">{tool.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* White (+) / Black (−) Mask Polarity Selector */}
-              <div className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-[#141822] border border-[#2b334b]">
-                <div className="text-[11px] text-[#9aa2b8]">
-                  <span>{s.brushPolarityLabel}: </span>
-                  <strong className="text-white">
-                    {brushPolarity === 'add' ? s.brushPolarityAdd : s.brushPolaritySub}
-                  </strong>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setBrushPolarity('add')}
-                    className={`w-6 h-6 rounded-full bg-white text-[#0b0d13] font-bold text-xs flex items-center justify-center cursor-pointer ${
-                      brushPolarity === 'add' ? 'ring-2 ring-[#5fa4f9]' : 'opacity-60'
-                    }`}
-                  >
-                    +
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBrushPolarity('subtract')}
-                    className={`w-6 h-6 rounded-full bg-[#0b0d13] text-white border border-white/40 font-bold text-xs flex items-center justify-center cursor-pointer ${
-                      brushPolarity === 'subtract' ? 'ring-2 ring-[#5fa4f9]' : 'opacity-60'
-                    }`}
-                  >
-                    −
-                  </button>
-                  <span className="text-[10px] font-mono-num px-1.5 py-0.5 rounded bg-[#1b2030] text-[#9aa2b8]">
-                    X
-                  </span>
-                </div>
-              </div>
-
-              {/* Global Triangle Density Slider (affects entire portrait) */}
-              <div>
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-[#9aa2b8]">{s.densityLabel}</span>
-                  <span className="font-mono-num font-semibold text-white">
-                    {params.density} pts
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={250}
-                  max={2200}
-                  step={25}
-                  value={params.density}
-                  onChange={(e) => handleParamsChange({ density: Number(e.target.value) })}
-                  className="loly-slider"
-                />
-              </div>
-
-              {/* Selected-Zone Detail Triangle Size Slider (strictly inside painted zone) */}
-              {brushTool === 'detail' && (
-                <div>
-                  <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-white font-semibold">{s.detailTrianglesLabel}</span>
-                    <span className="font-mono-num font-semibold text-[#5fa4f9]">
-                      {params.detailIntensity}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={2}
-                    value={params.detailIntensity}
-                    onChange={(e) =>
-                      handleParamsChange({ detailIntensity: Number(e.target.value) })
-                    }
-                    className="loly-slider"
-                  />
-                  <div className="flex justify-between text-[10px] text-[#9aa2b8] mt-0.5">
-                    <span>{s.detailTrianglesScaleLow}</span>
-                    <span>{s.detailTrianglesScaleHigh}</span>
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-[#9aa2b8]">{s.brushSize}</span>
-                  <span className="font-mono-num font-semibold text-white">
-                    {Math.round(brushSize * 100)}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={2}
-                  max={18}
-                  value={Math.round(brushSize * 100)}
-                  onChange={(e) => setBrushSize(Number(e.target.value) / 100)}
-                  className="loly-slider"
-                />
-              </div>
-
-              {/* Unify Zone Controls */}
-              {(brushTool === 'unifyBg' || unifyBgActive) && (
-                <div className="pt-2 border-t border-[#2b334b] space-y-2">
-                  <div className="flex justify-between text-[11px]">
-                    <span className="text-[#9aa2b8]">{s.unifyStrengthLabel}</span>
-                    <span className="font-mono-num font-semibold text-[#f59f33]">
-                      {params.unifyStrength}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={params.unifyStrength}
-                    onChange={(e) =>
-                      handleParamsChange({ unifyStrength: Number(e.target.value) })
-                    }
-                    className="loly-slider loly-slider-gold"
-                  />
-                  <div className="grid grid-cols-4 gap-1 pt-1">
-                    {BG_TONES.map((tone) => (
-                      <button
-                        key={tone}
-                        type="button"
-                        onClick={() => handleParamsChange({ unifyBgTone: tone })}
-                        className={`py-1 px-1.5 rounded text-[10px] font-semibold border truncate cursor-pointer ${
-                          params.unifyBgTone === tone
-                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
-                        }`}
-                      >
-                        {t.unifyTones[tone]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {dockTab === 'geometry' && (
+          {/* POLY · ADJUST (Unified Style + Geometry + Color Palette) */}
+          {dockTab === 'adjust' && engineMode === 'poly' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
-                  Poly · {s.tabGeometry}
+                  Poly · {uiText.adjustTab}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <span className="font-mono-num text-[10.5px] text-[#9aa2b8]">
@@ -4819,73 +4369,8 @@ export default function App() {
                 </div>
               </div>
 
-              <div>
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-[#9aa2b8]">{s.densityLabel}</span>
-                  <span className="font-mono-num font-semibold text-white">{params.density} pts</span>
-                </div>
-                <input
-                  type="range"
-                  min={250}
-                  max={2200}
-                  step={25}
-                  value={params.density}
-                  onChange={(e) => handleParamsChange({ density: Number(e.target.value) })}
-                  className="loly-slider"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-[#9aa2b8]">{s.edgeLabel}</span>
-                  <span className="font-mono-num font-semibold text-white">
-                    {params.edgeSensitivity}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={params.edgeSensitivity}
-                  onChange={(e) =>
-                    handleParamsChange({ edgeSensitivity: Number(e.target.value) })
-                  }
-                  className="loly-slider"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex flex-wrap items-center gap-1">
-                  {ASPECT_OPTIONS.map((ar) => (
-                    <button
-                      key={ar}
-                      type="button"
-                      onClick={() => handleParamsChange({ aspectRatio: ar })}
-                      className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
-                        params.aspectRatio === ar
-                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                          : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
-                      }`}
-                    >
-                      {t.aspectRatios[ar]}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleParamsChange({ showMesh: !params.showMesh })}
-                  className={`px-2.5 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
-                    params.showMesh
-                      ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                      : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
-                  }`}
-                >
-                  {s.meshLabel}
-                </button>
-              </div>
-
-              <div className="pt-2 border-t border-[#2b334b] space-y-2">
+              {/* Poly Style: Low-Poly vs Paint by Numbers */}
+              <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-[#9aa2b8]">
                     {locale === 'en' ? 'Poly Style' : locale === 'fr' ? 'Style Poly' : 'Estilo Poly'}
@@ -4894,7 +4379,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setPolyStyle('color')}
-                      className={`px-2.5 py-1 rounded-md text-[10px] font-semibold cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-md text-[10.5px] font-semibold cursor-pointer ${
                         polyStyle === 'color'
                           ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
                           : 'text-[#9aa2b8] hover:text-white'
@@ -4905,7 +4390,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setPolyStyle('pbn')}
-                      className={`px-2.5 py-1 rounded-md text-[10px] font-semibold cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-md text-[10.5px] font-semibold cursor-pointer ${
                         polyStyle === 'pbn'
                           ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
                           : 'text-[#9aa2b8] hover:text-white'
@@ -4949,72 +4434,343 @@ export default function App() {
                   </div>
                 )}
               </div>
-            </div>
-          )}
 
-          {dockTab === 'color' && (
-            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-2.5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9] block">
-                Poly · {s.paletteLabel}
-              </span>
-              <div className="grid grid-cols-2 gap-2">
-                {PALETTE_ORDER.map((palId) => {
-                  const active = params.palette === palId;
-                  const swatches = PALETTE_SWATCHES[palId];
-                  return (
-                    <button
-                      key={palId}
-                      type="button"
-                      onClick={() => handleParamsChange({ palette: palId })}
-                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                        active
-                          ? 'bg-[#1f3b60]/70 border-[#5fa4f9] shadow-sm'
-                          : 'bg-[#141822] border-[#2b334b] hover:border-[#5fa4f9]/50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1 mb-1.5">
-                        {swatches.map((hex: string, idx: number) => (
-                          <span
-                            key={idx}
-                            className="w-3.5 h-3.5 rounded-full border border-white/20"
-                            style={{ backgroundColor: hex }}
-                          />
-                        ))}
-                      </div>
-                      <div className="text-[11px] font-semibold text-white truncate">
-                        {t.palettes[palId]}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Density & Edge Sensitivity */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5 pt-2 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[11px] mb-1">
+                    <span className="text-white font-semibold">{s.densityLabel}</span>
+                    <span className="font-mono-num font-semibold text-[#5fa4f9]">{params.density} pts</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={250}
+                    max={2200}
+                    step={25}
+                    value={params.density}
+                    onChange={(e) => handleParamsChange({ density: Number(e.target.value) })}
+                    className="loly-slider"
+                  />
+                </div>
 
-              {params.palette !== 'natural' && (
-                <div className="pt-2.5 border-t border-[#2b334b] space-y-1">
-                  <div className="flex justify-between text-[11px]">
-                    <span className="text-white font-semibold">{s.paletteOpacityLabel}</span>
-                    <span className="font-mono-num font-semibold text-[#1fd88a]">
-                      {params.paletteOpacity ?? 72}%
+                <div>
+                  <div className="flex justify-between text-[11px] mb-1">
+                    <span className="text-[#9aa2b8]">{s.edgeLabel}</span>
+                    <span className="font-mono-num font-semibold text-white">
+                      {params.edgeSensitivity}%
                     </span>
                   </div>
                   <input
                     type="range"
                     min={0}
                     max={100}
-                    step={2}
-                    value={params.paletteOpacity ?? 72}
+                    value={params.edgeSensitivity}
                     onChange={(e) =>
-                      handleParamsChange({ paletteOpacity: Number(e.target.value) })
+                      handleParamsChange({ edgeSensitivity: Number(e.target.value) })
                     }
-                    className="loly-slider loly-slider-green"
+                    className="loly-slider"
                   />
-                  <div className="flex justify-between text-[10px] text-[#9aa2b8]">
-                    <span>{s.paletteOpacityLow}</span>
-                    <span>{s.paletteOpacityHigh}</span>
-                  </div>
                 </div>
-              )}
+              </div>
+
+              {/* Aspect Ratio & Wireframe Toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {ASPECT_OPTIONS.map((ar) => (
+                    <button
+                      key={ar}
+                      type="button"
+                      onClick={() => handleParamsChange({ aspectRatio: ar })}
+                      className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                        params.aspectRatio === ar
+                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                          : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                      }`}
+                    >
+                      {t.aspectRatios[ar]}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleParamsChange({ showMesh: !params.showMesh })}
+                  className={`px-2.5 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                    params.showMesh
+                      ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                      : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                  }`}
+                >
+                  {s.meshLabel}
+                </button>
+              </div>
+
+              {/* Color Palettes & Glaze Transparency */}
+              <div className="pt-2 border-t border-[#2b334b] space-y-2">
+                <span className="text-[11px] text-[#9aa2b8] block">{s.paletteLabel}</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {PALETTE_ORDER.map((palId) => {
+                    const active = params.palette === palId;
+                    const swatches = PALETTE_SWATCHES[palId];
+                    return (
+                      <button
+                        key={palId}
+                        type="button"
+                        onClick={() => handleParamsChange({ palette: palId })}
+                        className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1 mb-1">
+                          {swatches.map((hex: string, idx: number) => (
+                            <span
+                              key={idx}
+                              className="w-3 h-3 rounded-full border border-white/20"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
+                        <div className="text-[10.5px] font-semibold truncate">
+                          {t.palettes[palId]}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {params.palette !== 'natural' && (
+                  <div className="pt-1.5 space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-white font-semibold">{s.paletteOpacityLabel}</span>
+                      <span className="font-mono-num font-semibold text-[#1fd88a]">
+                        {params.paletteOpacity ?? 72}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={2}
+                      value={params.paletteOpacity ?? 72}
+                      onChange={(e) =>
+                        handleParamsChange({ paletteOpacity: Number(e.target.value) })
+                      }
+                      className="loly-slider loly-slider-green"
+                    />
+                    <div className="flex justify-between text-[10px] text-[#9aa2b8]">
+                      <span>{s.paletteOpacityLow}</span>
+                      <span>{s.paletteOpacityHigh}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
+          )}
+
+          {/* UNIFIED BRUSH TAB (Poly · Fluido · Vidrio · Óleo) */}
+          {dockTab === 'brush' && engineMode === 'poly' && (
+            <StudioBrushPanel
+              sectionTitle={`Poly · ${uiText.brushTab}`}
+              activeBadge={uiText.brushActiveBadge}
+              polarity={brushPolarity}
+              onPolarityChange={setBrushPolarity}
+              addLabel={uiText.brushAdd}
+              eraseLabel={uiText.brushErase}
+              brushSize={brushSize}
+              minSizePct={2}
+              maxSizePct={18}
+              brushSizeLabel={uiText.brushSize}
+              onBrushSizeChange={setBrushSize}
+              showMask={showBrushMask}
+              showMaskLabel={uiText.showZone}
+              onToggleShowMask={() => setShowBrushMask((v) => !v)}
+              canUndo={undoStack.length > 0}
+              undoLabel={s.undo}
+              onUndo={handleUndoBrush}
+              canClear={hasBrushStrokes}
+              clearLabel={s.clearStrokes}
+              onClear={handleClearBrush}
+              hint={s.brushTipBanner}
+              topSlot={
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { id: 'detail', label: s.brushDetailHint, icon: <Sparkles className="w-3 h-3 shrink-0" /> },
+                      { id: 'simplify', label: s.brushSimplify, icon: <Eraser className="w-3 h-3 shrink-0" /> },
+                      { id: 'unifyBg', label: s.brushUnifyBg, icon: <Layers className="w-3 h-3 shrink-0" /> },
+                    ] as { id: BrushTool; label: string; icon: React.ReactNode }[]
+                  ).map((tool) => {
+                    const active = brushTool === tool.id;
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => setBrushTool(tool.id)}
+                        className={`py-2 px-1.5 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                        }`}
+                      >
+                        {tool.icon}
+                        <span className="truncate">{tool.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              }
+              extraControlsSlot={
+                <>
+                  {brushTool === 'detail' && (
+                    <div className="pt-2 border-t border-[#2b334b]">
+                      <div className="flex justify-between text-[11px] mb-1">
+                        <span className="text-white font-semibold">{s.detailTrianglesLabel}</span>
+                        <span className="font-mono-num font-semibold text-[#5fa4f9]">
+                          {params.detailIntensity}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={2}
+                        value={params.detailIntensity}
+                        onChange={(e) =>
+                          handleParamsChange({ detailIntensity: Number(e.target.value) })
+                        }
+                        className="loly-slider"
+                      />
+                      <div className="flex justify-between text-[10px] text-[#9aa2b8] mt-0.5">
+                        <span>{s.detailTrianglesScaleLow}</span>
+                        <span>{s.detailTrianglesScaleHigh}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {(brushTool === 'unifyBg' || unifyBgActive) && (
+                    <div className="pt-2 border-t border-[#2b334b] space-y-2">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-[#9aa2b8]">{s.unifyStrengthLabel}</span>
+                        <span className="font-mono-num font-semibold text-[#f59f33]">
+                          {params.unifyStrength}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={params.unifyStrength}
+                        onChange={(e) =>
+                          handleParamsChange({ unifyStrength: Number(e.target.value) })
+                        }
+                        className="loly-slider loly-slider-gold"
+                      />
+                      <div className="grid grid-cols-4 gap-1 pt-1">
+                        {BG_TONES.map((tone) => (
+                          <button
+                            key={tone}
+                            type="button"
+                            onClick={() => handleParamsChange({ unifyBgTone: tone })}
+                            className={`py-1.5 px-1 rounded-md text-[10px] font-semibold border truncate cursor-pointer ${
+                              params.unifyBgTone === tone
+                                ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                                : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                            }`}
+                          >
+                            {t.unifyTones[tone]}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              }
+            />
+          )}
+
+          {dockTab === 'brush' && engineMode === 'fluid' && (
+            <StudioBrushPanel
+              sectionTitle={`${fluidText.engineLabel} · ${uiText.brushTab}`}
+              activeBadge={uiText.brushActiveBadge}
+              polarity={fluidBrushPolarity}
+              onPolarityChange={setFluidBrushPolarity}
+              addLabel={fluidText.brushAdd}
+              eraseLabel={fluidText.brushErase}
+              brushSize={fluidBrushSize}
+              brushSizeLabel={fluidText.brushSize}
+              onBrushSizeChange={setFluidBrushSize}
+              transparency={fluidBrushTransparency}
+              transparencyLabel={fluidText.brushTransparency}
+              onTransparencyChange={setFluidBrushTransparency}
+              showMask={fluidShowMask}
+              showMaskLabel={fluidText.showMask}
+              onToggleShowMask={() => setFluidShowMask((v) => !v)}
+              canUndo={fluidUndoStack.length > 0}
+              undoLabel={s.undo}
+              onUndo={handleUndoFluidMask}
+              canClear={hasFluidMask}
+              clearLabel={fluidText.clearMask}
+              onClear={handleClearFluidMask}
+              hint={fluidText.brushHint}
+            />
+          )}
+
+          {dockTab === 'brush' && engineMode === 'fluted' && (
+            <StudioBrushPanel
+              sectionTitle={`${flutedText.engineLabel} · ${uiText.brushTab}`}
+              activeBadge={uiText.brushActiveBadge}
+              polarity={flutedBrushPolarity}
+              onPolarityChange={setFlutedBrushPolarity}
+              addLabel={flutedText.brushAdd}
+              eraseLabel={flutedText.brushErase}
+              brushSize={flutedBrushSize}
+              brushSizeLabel={flutedText.brushSize}
+              onBrushSizeChange={setFlutedBrushSize}
+              transparency={flutedBrushTransparency}
+              transparencyLabel={flutedText.brushTransparency}
+              onTransparencyChange={setFlutedBrushTransparency}
+              showMask={flutedShowMask}
+              showMaskLabel={flutedText.showMask}
+              onToggleShowMask={() => setFlutedShowMask((v) => !v)}
+              canUndo={flutedUndoStack.length > 0}
+              undoLabel={s.undo}
+              onUndo={handleUndoFlutedMask}
+              canClear={hasFlutedMask}
+              clearLabel={flutedText.clearMask}
+              onClear={handleClearFlutedMask}
+              hint={flutedText.brushHint}
+            />
+          )}
+
+          {dockTab === 'brush' && engineMode === 'oil' && (
+            <StudioBrushPanel
+              sectionTitle={`${oilText.engineLabel} · ${uiText.brushTab}`}
+              activeBadge={uiText.brushActiveBadge}
+              polarity={oilBrushPolarity}
+              onPolarityChange={setOilBrushPolarity}
+              addLabel={oilText.brushAdd}
+              eraseLabel={oilText.brushErase}
+              brushSize={oilBrushSize}
+              minSizePct={2}
+              maxSizePct={16}
+              brushSizeLabel={oilText.brushSize}
+              onBrushSizeChange={setOilBrushSize}
+              transparency={oilBrushTransparency}
+              transparencyLabel={oilText.brushTransparency}
+              onTransparencyChange={setOilBrushTransparency}
+              showMask={oilShowMask}
+              showMaskLabel={oilText.showMask}
+              onToggleShowMask={() => setOilShowMask((v) => !v)}
+              canUndo={oilUndoStack.length > 0}
+              undoLabel={s.undo}
+              onUndo={handleUndoOilMask}
+              canClear={hasOilMask}
+              clearLabel={oilText.clearMask}
+              onClear={handleClearOilMask}
+              hint={oilText.brushHint}
+            />
           )}
 
           {dockTab === 'frames' && (
@@ -5875,6 +5631,7 @@ export default function App() {
               </div>
             </div>
           )}
+          </div>
         </div>
       </aside>
     </div>

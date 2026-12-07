@@ -21,6 +21,7 @@ interface FlutedGlassCanvasProps {
   brushRadiusNorm: number;
   brushTransparency: number;
   showMask: boolean;
+  onBrushStrokeStart?: () => void;
   onBrushStrokeEnd: () => void;
   onFocalOriginChange: (origin: { x: number; y: number }) => void;
   showOriginal: boolean;
@@ -73,6 +74,7 @@ export const FlutedGlassCanvas: React.FC<FlutedGlassCanvasProps> = ({
   brushRadiusNorm,
   brushTransparency,
   showMask,
+  onBrushStrokeStart,
   onBrushStrokeEnd,
   onFocalOriginChange,
   showOriginal,
@@ -379,7 +381,7 @@ export const FlutedGlassCanvas: React.FC<FlutedGlassCanvasProps> = ({
       onPointerDown={(e) => {
         if (splitCompare) {
           setDraggingSplit(true);
-          (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+          try { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
           updateSplitFromClientX(e.clientX);
           return;
         }
@@ -388,6 +390,7 @@ export const FlutedGlassCanvas: React.FC<FlutedGlassCanvasProps> = ({
         if (brushActive) {
           const pos = getPointerNorm(e.clientX, e.clientY);
           if (!pos) return;
+          onBrushStrokeStart?.();
           const effectivePolarity: BrushPolarity = e.altKey
             ? brushPolarity === 'add'
               ? 'subtract'
@@ -396,14 +399,14 @@ export const FlutedGlassCanvas: React.FC<FlutedGlassCanvasProps> = ({
           isPaintingRef.current = true;
           lastPointRef.current = pos;
           cursorNormRef.current = pos;
-          (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+          try { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
           paintStrokeSegment(null, pos, effectivePolarity);
           return;
         }
 
         if (config.focusClear > 0.005) {
           setDraggingFocal(true);
-          (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+          try { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
           updateFocalFromPointer(e.clientX, e.clientY);
         }
       }}

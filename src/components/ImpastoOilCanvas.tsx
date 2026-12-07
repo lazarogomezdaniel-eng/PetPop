@@ -22,6 +22,7 @@ interface ImpastoOilCanvasProps {
   brushRadiusNorm: number;
   brushTransparency: number;
   showMask: boolean;
+  onBrushStrokeStart?: () => void;
   onBrushStrokeEnd: () => void;
   showOriginal: boolean;
   splitCompare: boolean;
@@ -73,6 +74,7 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
   brushRadiusNorm,
   brushTransparency,
   showMask,
+  onBrushStrokeStart,
   onBrushStrokeEnd,
   showOriginal,
   splitCompare,
@@ -383,13 +385,14 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
       onPointerDown={(e) => {
         if (splitCompare) {
           setDraggingSplit(true);
-          (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+          try { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
           updateSplitFromClientX(e.clientX);
           return;
         }
         if (!brushActive || showOriginal) return;
         const pos = getPointerNorm(e.clientX, e.clientY);
         if (!pos) return;
+        onBrushStrokeStart?.();
         const effectivePolarity: BrushPolarity = e.altKey
           ? brushPolarity === 'add'
             ? 'subtract'
@@ -398,7 +401,7 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
         isPaintingRef.current = true;
         lastPointRef.current = pos;
         cursorNormRef.current = pos;
-        (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+        try { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
         paintStrokeSegment(null, pos, effectivePolarity);
       }}
       onPointerMove={(e) => {

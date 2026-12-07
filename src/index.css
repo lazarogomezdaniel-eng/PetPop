@@ -33,6 +33,14 @@ body,
   overscroll-behavior: none;
 }
 
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 .font-mono-num {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
@@ -47,6 +55,7 @@ input[type='range'].loly-slider {
   border-radius: 999px;
   outline: none;
   cursor: pointer;
+  touch-action: pan-x;
 }
 
 input[type='range'].loly-slider::-webkit-slider-thumb {
@@ -67,6 +76,18 @@ input[type='range'].loly-slider-gold::-webkit-slider-thumb {
 
 input[type='range'].loly-slider-green::-webkit-slider-thumb {
   background: #1fd88a;
+}
+
+/* Touch ergonomics for phones and tablets */
+@media (pointer: coarse) {
+  input[type='range'].loly-slider {
+    height: 7px;
+  }
+
+  input[type='range'].loly-slider::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+  }
 }
 
 .no-scrollbar {
