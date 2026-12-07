@@ -94,11 +94,143 @@ function sampleBilinearRGB(rgba: Uint8ClampedArray, w: number, h: number, fx: nu
  * Aplica el efecto de ondas de agua / cristal con fisica de fluido real multi-gota
  * (hasta 5 puntos concentricos con atenuacion cilindrica, dispersion capilar e interferencia).
  */
+/**
+ * Builds the crisp cover-fitted clear photo layer once for 60fps transparency brush compositing.
+ */
+export function buildFluidClearCanvas(
+  source: HTMLImageElement | HTMLCanvasElement,
+  width: number,
+  height: number
+): HTMLCanvasElement {
+  const clearCanvas = document.createElement('canvas');
+  clearCanvas.width = Math.max(1, Math.round(width));
+  clearCanvas.height = Math.max(1, Math.round(height));
+  const ctx = clearCanvas.getContext('2d');
+  if (!ctx) return clearCanvas;
+
+  const srcW = source instanceof HTMLImageElement ? source.naturalWidth || source.width : source.width;
+  const srcH = source instanceof HTMLImageElement ? source.naturalHeight || source.height : source.height;
+  if (!srcW || !srcH) return clearCanvas;
+
+  const crop = getCoverRect(srcW, srcH, clearCanvas.width, clearCanvas.height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, clearCanvas.width, clearCanvas.height);
+  return clearCanvas;
+}
+
+function drawMaskedClearOver(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  clearCanvas: HTMLCanvasElement,
+  brushMask: Float32Array | null | undefined,
+  maskSize: number,
+  brushTransparency: number,
+  scratchMaskCanvas?: HTMLCanvasElement,
+  scratchMaskedClearCanvas?: HTMLCanvasElement
+): void {
+  const alphaCap = clamp(brushTransparency, 0, 1);
+  if (!brushMask || brushMask.length === 0 || alphaCap <= 0.005) return;
+
+  let hasAny = false;
+  for (let i = 0; i < brushMask.length; i++) {
+    if (brushMask[i] > 0.02) {
+      hasAny = true;
+      break;
+    }
+  }
+  if (!hasAny) return;
+
+  const mCanvas = scratchMaskCanvas ?? document.createElement('canvas');
+  if (mCanvas.width !== maskSize || mCanvas.height !== maskSize) {
+    mCanvas.width = maskSize;
+    mCanvas.height = maskSize;
+  }
+  const mCtx = mCanvas.getContext('2d');
+  if (!mCtx) return;
+
+  const mImg = mCtx.createImageData(maskSize, maskSize);
+  const md = mImg.data;
+  for (let i = 0; i < brushMask.length; i++) {
+    const v = brushMask[i];
+    if (v > 0.01) {
+      const a = Math.round(smoothstep(0.02, 0.85, v) * alphaCap * 255);
+      const p = i * 4;
+      md[p] = 255;
+      md[p + 1] = 255;
+      md[p + 2] = 255;
+      md[p + 3] = a;
+    }
+  }
+  mCtx.putImageData(mImg, 0, 0);
+
+  const layerCanvas = scratchMaskedClearCanvas ?? document.createElement('canvas');
+  if (layerCanvas.width !== w || layerCanvas.height !== h) {
+    layerCanvas.width = w;
+    layerCanvas.height = h;
+  }
+  const lCtx = layerCanvas.getContext('2d');
+  if (!lCtx) return;
+
+  lCtx.clearRect(0, 0, w, h);
+  lCtx.globalCompositeOperation = 'source-over';
+  lCtx.imageSmoothingEnabled = true;
+  lCtx.imageSmoothingQuality = 'high';
+  lCtx.drawImage(clearCanvas, 0, 0, w, h);
+  lCtx.globalCompositeOperation = 'destination-in';
+  lCtx.drawImage(mCanvas, 0, 0, w, h);
+  lCtx.globalCompositeOperation = 'source-over';
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(layerCanvas, 0, 0, w, h);
+  ctx.restore();
+}
+
+/**
+ * Hardware-accelerated <2ms GPU composite of fluid refraction canvas + crisp clear photo
+ * via user's transparency brush mask and brushTransparency slider (0..1).
+ */
+export function compositeFluidLayers(
+  targetCanvas: HTMLCanvasElement,
+  fluidCanvas: HTMLCanvasElement,
+  clearCanvas: HTMLCanvasElement,
+  brushMask: Float32Array | null | undefined,
+  maskSize: number,
+  brushTransparency: number,
+  scratchMaskCanvas?: HTMLCanvasElement,
+  scratchMaskedClearCanvas?: HTMLCanvasElement
+): void {
+  const ctx = targetCanvas.getContext('2d');
+  if (!ctx) return;
+
+  const w = targetCanvas.width;
+  const h = targetCanvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(fluidCanvas, 0, 0, w, h);
+
+  drawMaskedClearOver(
+    ctx,
+    w,
+    h,
+    clearCanvas,
+    brushMask,
+    maskSize,
+    brushTransparency,
+    scratchMaskCanvas,
+    scratchMaskedClearCanvas
+  );
+}
+
 export function renderGlassWarpEffect(
   source: HTMLImageElement | HTMLCanvasElement,
   targetCanvas: HTMLCanvasElement,
   options: GlassWarpOptions = {},
-  timeSeconds = 0
+  timeSeconds = 0,
+  brushMask?: Float32Array | null,
+  maskSize = 128,
+  brushTransparency = 1
 ): void {
   const {
     texture = 'water-ripples',
@@ -287,4 +419,9 @@ export function renderGlassWarpEffect(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(work, 0, 0, outW, outH);
+
+  if (brushMask && brushMask.length > 0 && brushTransparency > 0.005) {
+    const clearCanvas = buildFluidClearCanvas(source, outW, outH);
+    drawMaskedClearOver(ctx, outW, outH, clearCanvas, brushMask, maskSize, brushTransparency);
+  }
 }

@@ -25,7 +25,7 @@ export const FLUTED_GLASS_CONFIG: FlutedGlassConfig = {
   profile: 'cylinder',
   grade: 'editorial-cyan',
   ribCount: 22,
-  streakLength: 74,
+  streakLength: 0,
   gradientOpacity: 0.96,
   refractionShift: 38,
   ribAngle: 0,

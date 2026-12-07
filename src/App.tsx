@@ -441,6 +441,14 @@ const FLUID_LABELS: Record<
     waterSheen: string;
     dispersion: string;
     transparency: string;
+    brushTitle: string;
+    brushHint: string;
+    brushAdd: string;
+    brushErase: string;
+    brushSize: string;
+    brushTransparency: string;
+    showMask: string;
+    clearMask: string;
     invert: string;
     dropsLabel: string;
     dropsHint: string;
@@ -469,10 +477,18 @@ const FLUID_LABELS: Record<
     preservation: 'Nitidez interior',
     waterSheen: 'Brillo de agua',
     dispersion: 'Dispersión RGB',
-    transparency: 'Transparencia',
+    transparency: 'Transparencia global',
+    brushTitle: 'Pincel Transparencia',
+    brushHint: 'Pinta sobre ojos o rostro para transparentar el fluido y revelar la foto nítida',
+    brushAdd: '+ Pintar',
+    brushErase: '− Borrar',
+    brushSize: 'Tamaño pincel',
+    brushTransparency: 'Transparencia pincel',
+    showMask: 'Ver zona',
+    clearMask: 'Limpiar',
     invert: 'Invertir refracción',
     dropsLabel: 'Puntos de gota',
-    dropsHint: 'Toca el lienzo para añadir gotas (máx. 5)',
+    dropsHint: 'Desactiva el pincel y toca el lienzo para añadir gotas (máx. 5)',
     addDrop: '+ Gota',
     clearDrops: '1 centro',
     animateOn: 'Pausar agua',
@@ -497,10 +513,18 @@ const FLUID_LABELS: Record<
     preservation: 'Inner sharpness',
     waterSheen: 'Water sheen',
     dispersion: 'RGB dispersion',
-    transparency: 'Transparency',
+    transparency: 'Global transparency',
+    brushTitle: 'Transparency Brush',
+    brushHint: 'Paint over eyes or face to make the fluid transparent and reveal crisp details',
+    brushAdd: '+ Paint',
+    brushErase: '− Erase',
+    brushSize: 'Brush size',
+    brushTransparency: 'Brush transparency',
+    showMask: 'Show zone',
+    clearMask: 'Clear',
     invert: 'Invert refraction',
     dropsLabel: 'Drop points',
-    dropsHint: 'Tap canvas to place drops (max 5)',
+    dropsHint: 'Toggle brush off and tap canvas to place drops (max 5)',
     addDrop: '+ Drop',
     clearDrops: '1 center',
     animateOn: 'Pause water',
@@ -525,10 +549,18 @@ const FLUID_LABELS: Record<
     preservation: 'Netteté intérieure',
     waterSheen: 'Éclat de l’eau',
     dispersion: 'Dispersion RVB',
-    transparency: 'Transparence',
+    transparency: 'Transparence globale',
+    brushTitle: 'Pinceau Transparence',
+    brushHint: 'Peignez sur les yeux ou le visage pour rendre le fluide transparent et net',
+    brushAdd: '+ Peindre',
+    brushErase: '− Effacer',
+    brushSize: 'Taille pinceau',
+    brushTransparency: 'Transparence pinceau',
+    showMask: 'Voir zone',
+    clearMask: 'Effacer',
     invert: 'Inverser réfraction',
     dropsLabel: 'Points de goutte',
-    dropsHint: 'Touchez le canevas pour ajouter des gouttes (max 5)',
+    dropsHint: 'Désactivez le pinceau et touchez le canevas (max 5)',
     addDrop: '+ Goutte',
     clearDrops: '1 centre',
     animateOn: 'Pause eau',
@@ -1134,6 +1166,13 @@ export default function App() {
   const [fluidOptions, setFluidOptions] =
     useState<Required<GlassWarpOptions>>(DEFAULT_FLUID_OPTIONS);
   const [fluidAnimate, setFluidAnimate] = useState<boolean>(false);
+  const fluidMaskRef = useRef<Float32Array>(new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE));
+  const [fluidMaskVersion, setFluidMaskVersion] = useState<number>(0);
+  const [fluidBrushActive, setFluidBrushActive] = useState<boolean>(true);
+  const [fluidBrushPolarity, setFluidBrushPolarity] = useState<BrushPolarity>('add');
+  const [fluidBrushSize, setFluidBrushSize] = useState<number>(0.08);
+  const [fluidBrushTransparency, setFluidBrushTransparency] = useState<number>(0.95);
+  const [fluidShowMask, setFluidShowMask] = useState<boolean>(false);
   const [flutedConfig, setFlutedConfig] = useState<FlutedGlassConfig>(FLUTED_GLASS_CONFIG);
   const flutedMaskRef = useRef<Float32Array>(new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE));
   const [flutedMaskVersion, setFlutedMaskVersion] = useState<number>(0);
@@ -1283,6 +1322,16 @@ export default function App() {
     setFlutedConfig((prev) => (prev.focusClear > 0 ? { ...prev, focusClear: 0 } : prev));
   }, []);
 
+  const handleFluidBrushStrokeEnd = useCallback(() => {
+    setFluidMaskVersion((v) => v + 1);
+  }, []);
+
+  const handleClearFluidMask = useCallback(() => {
+    const empty = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+    fluidMaskRef.current = empty;
+    setFluidMaskVersion((v) => v + 1);
+  }, []);
+
   const handleAddFluidDrop = useCallback((point: FluidDropPoint) => {
     setFluidOptions((prev) => {
       const existing = prev.dropOrigins ?? DEFAULT_FLUID_DROPS;
@@ -1324,6 +1373,7 @@ export default function App() {
         setBrushPolarity((prev) => (prev === 'add' ? 'subtract' : 'add'));
         setOilBrushPolarity((prev) => (prev === 'add' ? 'subtract' : 'add'));
         setFlutedBrushPolarity((prev) => (prev === 'add' ? 'subtract' : 'add'));
+        setFluidBrushPolarity((prev) => (prev === 'add' ? 'subtract' : 'add'));
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -1445,7 +1495,17 @@ export default function App() {
         return;
       }
       if (engineMode === 'fluid') {
-        if (loadedImage) renderGlassWarpEffect(loadedImage, masterCanvas, fluidOptions, 0);
+        if (loadedImage) {
+          renderGlassWarpEffect(
+            loadedImage,
+            masterCanvas,
+            fluidOptions,
+            0,
+            fluidMaskRef.current,
+            BRUSH_GRID_SIZE,
+            fluidBrushTransparency
+          );
+        }
         return;
       }
       if (engineMode === 'fluted') {
@@ -1493,6 +1553,8 @@ export default function App() {
       scanlineOptions,
       echoOptions,
       fluidOptions,
+      fluidMaskVersion,
+      fluidBrushTransparency,
       flutedConfig,
       flutedMaskVersion,
       flutedBrushTransparency,
@@ -1558,10 +1620,12 @@ export default function App() {
       brushMapRef.current = initialMap;
       oilDetailMaskRef.current = initialOilMap;
       flutedMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+      fluidMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       bgMaskMapRef.current = emptyBg;
       setBrushMap(initialMap);
       setOilMaskVersion((v) => v + 1);
       setFlutedMaskVersion((v) => v + 1);
+      setFluidMaskVersion((v) => v + 1);
       setBgMaskMap(emptyBg);
       setParams((prev) => ({ ...prev, unifySampleRgb: null }));
       setUndoStack([]);
@@ -1588,10 +1652,12 @@ export default function App() {
       brushMapRef.current = blankMap;
       oilDetailMaskRef.current = blankOilMap;
       flutedMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+      fluidMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       bgMaskMapRef.current = blankBg;
       setBrushMap(blankMap);
       setOilMaskVersion((v) => v + 1);
       setFlutedMaskVersion((v) => v + 1);
+      setFluidMaskVersion((v) => v + 1);
       setBgMaskMap(blankBg);
       setParams((prev) => ({ ...prev, aspectRatio: 'original', unifySampleRgb: null }));
       setUndoStack([]);
@@ -2198,6 +2264,15 @@ export default function App() {
                 workHeight={workHeight}
                 options={fluidOptions}
                 animate={fluidAnimate}
+                transparencyMaskRef={fluidMaskRef}
+                maskSize={BRUSH_GRID_SIZE}
+                maskVersion={fluidMaskVersion}
+                brushActive={fluidBrushActive}
+                brushPolarity={fluidBrushPolarity}
+                brushRadiusNorm={fluidBrushSize}
+                brushTransparency={fluidBrushTransparency}
+                showMask={fluidShowMask}
+                onBrushStrokeEnd={handleFluidBrushStrokeEnd}
                 showOriginal={showOriginal}
                 splitCompare={splitCompare}
                 splitPos={splitPos}
@@ -2922,7 +2997,7 @@ export default function App() {
                         profile: 'reeded',
                         grade: 'original',
                         ribCount: 14,
-                        streakLength: 44,
+                        streakLength: 0,
                         gradientOpacity: 1,
                         refractionShift: 68,
                         ribShading: 0.45,
@@ -2947,7 +3022,7 @@ export default function App() {
                         profile: 'cylinder',
                         grade: 'silver-noir',
                         ribCount: 24,
-                        streakLength: 92,
+                        streakLength: 0,
                         gradientOpacity: 0.97,
                         refractionShift: 42,
                         ribShading: 0.58,
@@ -3257,12 +3332,119 @@ export default function App() {
                     onClick={() => {
                       setFluidOptions(DEFAULT_FLUID_OPTIONS);
                       setFluidAnimate(false);
+                      setFluidBrushTransparency(0.95);
+                      handleClearFluidMask();
                     }}
                     className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
                   >
                     {fluidText.reset}
                   </button>
                 </div>
+              </div>
+
+              {/* Transparency Brush Card */}
+              <div className="rounded-lg bg-[#141822] border border-[#2b334b] p-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setFluidBrushActive((v) => !v)}
+                    className={`flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10.5px] font-bold cursor-pointer ${
+                      fluidBrushActive
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3 text-[#5fa4f9]" />
+                    <span>{fluidText.brushTitle}</span>
+                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setFluidShowMask((v) => !v)}
+                      className={`px-2 py-1 rounded-md border text-[10px] font-semibold cursor-pointer ${
+                        fluidShowMask
+                          ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                          : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                      }`}
+                    >
+                      {fluidText.showMask}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearFluidMask}
+                      className="px-2 py-1 rounded-md bg-[#1b2030] border border-[#2b334b] hover:border-[#e05252] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                    >
+                      {fluidText.clearMask}
+                    </button>
+                  </div>
+                </div>
+
+                {fluidBrushActive && (
+                  <>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setFluidBrushPolarity('add')}
+                        className={`py-1 px-2 rounded-md border text-[10.5px] font-semibold cursor-pointer ${
+                          fluidBrushPolarity === 'add'
+                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                            : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
+                        }`}
+                      >
+                        {fluidText.brushAdd}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFluidBrushPolarity('subtract')}
+                        className={`py-1 px-2 rounded-md border text-[10.5px] font-semibold cursor-pointer ${
+                          fluidBrushPolarity === 'subtract'
+                            ? 'bg-[#5a3c14] border-[#f59f33] text-white'
+                            : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8]'
+                        }`}
+                      >
+                        {fluidText.brushErase}
+                      </button>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between text-[10px] mb-1">
+                        <span className="text-[#9aa2b8]">{fluidText.brushSize}</span>
+                        <span className="font-mono-num text-white">
+                          {Math.round(fluidBrushSize * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={2}
+                        max={22}
+                        step={1}
+                        value={Math.round(fluidBrushSize * 100)}
+                        onChange={(e) => setFluidBrushSize(Number(e.target.value) / 100)}
+                        className="loly-slider"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <div>
+                  <div className="flex justify-between text-[10px] mb-1">
+                    <span className="text-[#9aa2b8]">{fluidText.brushTransparency}</span>
+                    <span className="font-mono-num text-[#1fd88a] font-semibold">
+                      {Math.round(fluidBrushTransparency * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={fluidBrushTransparency}
+                    onChange={(e) => setFluidBrushTransparency(Number(e.target.value))}
+                    className="loly-slider loly-slider-green"
+                  />
+                </div>
+
+                <p className="text-[10px] text-[#9aa2b8] leading-snug">{fluidText.brushHint}</p>
               </div>
 
               {/* Fluid Pattern Selector */}
@@ -5294,7 +5476,16 @@ export default function App() {
                       onClick={() =>
                         loadedImage &&
                         void runExport('fluid-hd', () =>
-                          downloadGlassWarpPng(loadedImage, workWidth, workHeight, fluidOptions, 2)
+                          downloadGlassWarpPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            fluidOptions,
+                            2,
+                            fluidMaskRef.current,
+                            BRUSH_GRID_SIZE,
+                            fluidBrushTransparency
+                          )
                         )
                       }
                       className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
@@ -5312,7 +5503,16 @@ export default function App() {
                       onClick={() =>
                         loadedImage &&
                         void runExport('fluid-ultra', () =>
-                          downloadGlassWarpPng(loadedImage, workWidth, workHeight, fluidOptions, 3)
+                          downloadGlassWarpPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            fluidOptions,
+                            3,
+                            fluidMaskRef.current,
+                            BRUSH_GRID_SIZE,
+                            fluidBrushTransparency
+                          )
                         )
                       }
                       className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
@@ -5335,7 +5535,10 @@ export default function App() {
                             workWidth,
                             workHeight,
                             fluidOptions,
-                            s.storySignature
+                            s.storySignature,
+                            fluidMaskRef.current,
+                            BRUSH_GRID_SIZE,
+                            fluidBrushTransparency
                           )
                         )
                       }
