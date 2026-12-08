@@ -247,7 +247,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     if (!coords) return;
 
     if (splitCompare) {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
       setIsDraggingSplit(true);
       onSplitPosChange(coords.nx);
       return;
@@ -255,7 +255,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
 
     if (brushTool === 'none' || showOriginal) return;
 
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     setIsPainting(true);
     onBrushStrokeStart();
     onBrushPaint(coords.nx, coords.ny, resolvePolarity(e.altKey));
@@ -278,19 +278,26 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') {
+      setCursorPos(null);
+    }
     if (isDraggingSplit) {
       setIsDraggingSplit(false);
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      }
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch { /* synthetic pointer */ }
       return;
     }
 
     if (isPainting) {
       setIsPainting(false);
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      }
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch { /* synthetic pointer */ }
       onBrushStrokeEnd();
     }
   };

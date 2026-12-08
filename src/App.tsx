@@ -1203,7 +1203,7 @@ export default function App() {
   const [flutedBrushTransparency, setFlutedBrushTransparency] = useState<number>(0.95);
   const [flutedShowMask, setFlutedShowMask] = useState<boolean>(false);
   const [oilConfig, setOilConfig] = useState<ImpastoOilConfig>(IMPASTO_OIL_CONFIG);
-  const oilDetailMaskRef = useRef<Float32Array>(createInitialBrushMap(SAMPLE_PORTRAITS[0].focalEyes));
+  const oilDetailMaskRef = useRef<Float32Array>(new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE));
   const [oilMaskVersion, setOilMaskVersion] = useState<number>(0);
   const [oilUndoStack, setOilUndoStack] = useState<Float32Array[]>([]);
   const [oilBrushPolarity, setOilBrushPolarity] = useState<BrushPolarity>('add');
@@ -1304,12 +1304,21 @@ export default function App() {
     setOilConfig((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  const pendingOilUndoRef = useRef<Float32Array | null>(null);
+  const pendingFlutedUndoRef = useRef<Float32Array | null>(null);
+  const pendingFluidUndoRef = useRef<Float32Array | null>(null);
+  const pendingPolyUndoRef = useRef<{ brush: Float32Array; bgMask: Float32Array } | null>(null);
+
   const handleOilBrushStrokeStart = useCallback(() => {
-    const snapshot = new Float32Array(oilDetailMaskRef.current);
-    setOilUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    pendingOilUndoRef.current = new Float32Array(oilDetailMaskRef.current);
   }, []);
 
   const handleOilBrushStrokeEnd = useCallback(() => {
+    const snapshot = pendingOilUndoRef.current;
+    pendingOilUndoRef.current = null;
+    if (snapshot) {
+      setOilUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    }
     setOilMaskVersion((v) => v + 1);
   }, []);
 
@@ -1329,11 +1338,15 @@ export default function App() {
   }, []);
 
   const handleFlutedBrushStrokeStart = useCallback(() => {
-    const snapshot = new Float32Array(flutedMaskRef.current);
-    setFlutedUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    pendingFlutedUndoRef.current = new Float32Array(flutedMaskRef.current);
   }, []);
 
   const handleFlutedBrushStrokeEnd = useCallback(() => {
+    const snapshot = pendingFlutedUndoRef.current;
+    pendingFlutedUndoRef.current = null;
+    if (snapshot) {
+      setFlutedUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    }
     setFlutedMaskVersion((v) => v + 1);
   }, []);
 
@@ -1354,11 +1367,15 @@ export default function App() {
   }, []);
 
   const handleFluidBrushStrokeStart = useCallback(() => {
-    const snapshot = new Float32Array(fluidMaskRef.current);
-    setFluidUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    pendingFluidUndoRef.current = new Float32Array(fluidMaskRef.current);
   }, []);
 
   const handleFluidBrushStrokeEnd = useCallback(() => {
+    const snapshot = pendingFluidUndoRef.current;
+    pendingFluidUndoRef.current = null;
+    if (snapshot) {
+      setFluidUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    }
     setFluidMaskVersion((v) => v + 1);
   }, []);
 
@@ -1516,9 +1533,19 @@ export default function App() {
         setDockExpanded(false);
         return true;
       }
+      if (splitCompare || showOriginal) {
+        setSplitCompare(false);
+        setShowOriginal(false);
+        return true;
+      }
+      if (frameView || dockTab !== 'adjust') {
+        setFrameView(false);
+        setDockTab('adjust');
+        return true;
+      }
       return false;
     });
-  }, [showLanding, dockExpanded]);
+  }, [showLanding, dockExpanded, splitCompare, showOriginal, frameView, dockTab]);
 
   const activeGridPreset = useMemo(
     () => FRAME_GRID_PRESETS.find((g) => g.id === frameGridId) ?? FRAME_GRID_PRESETS[2],
@@ -1679,10 +1706,10 @@ export default function App() {
       setImageLabel(label);
       setLoadedImage(img);
       const initialMap = createInitialBrushMap(sample.focalEyes);
-      const initialOilMap = createInitialBrushMap(sample.focalEyes);
+      const emptyOilMap = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       const emptyBg = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       brushMapRef.current = initialMap;
-      oilDetailMaskRef.current = initialOilMap;
+      oilDetailMaskRef.current = emptyOilMap;
       flutedMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       fluidMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       bgMaskMapRef.current = emptyBg;
@@ -1834,11 +1861,10 @@ export default function App() {
   }, [sourceCanvas, workWidth, workHeight, params, mode, brushVersion]);
 
   const handleBrushStrokeStart = useCallback(() => {
-    const snapshot = {
+    pendingPolyUndoRef.current = {
       brush: new Float32Array(brushMapRef.current),
       bgMask: new Float32Array(bgMaskMapRef.current),
     };
-    setUndoStack((prev) => [...prev.slice(-14), snapshot]);
   }, []);
 
   const handleBrushPaint = useCallback(
@@ -1949,7 +1975,11 @@ export default function App() {
   );
 
   const handleBrushStrokeEnd = useCallback(() => {
-    // Stroke completed
+    const snapshot = pendingPolyUndoRef.current;
+    pendingPolyUndoRef.current = null;
+    if (snapshot) {
+      setUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    }
   }, []);
 
   const handleUndoBrush = useCallback(() => {
@@ -2299,6 +2329,24 @@ export default function App() {
 
         {/* Interactive Canvas Stage */}
         <div className="flex-1 min-h-0 flex flex-col items-center p-2 sm:p-4 overflow-y-auto relative">
+          {ENGINE_HAS_BRUSH[engineMode] && !frameView && !showOriginal && !splitCompare && (
+            <button
+              type="button"
+              onClick={() => setDockTab((prev) => (prev === 'brush' ? 'adjust' : 'brush'))}
+              className={`absolute top-2.5 right-2.5 z-10 px-2.5 py-1.5 rounded-full border text-[10.5px] font-semibold flex items-center gap-1.5 shadow-lg backdrop-blur-md transition-colors cursor-pointer ${
+                dockTab === 'brush'
+                  ? 'bg-[#1e5236]/95 border-[#1fd88a] text-white'
+                  : 'bg-[#141822]/90 border-[#2b334b] text-[#f0f2f8] hover:border-[#5fa4f9]'
+              }`}
+            >
+              <Brush className={`w-3 h-3 ${dockTab === 'brush' ? 'text-[#1fd88a]' : 'text-[#5fa4f9]'}`} />
+              <span>
+                {dockTab === 'brush'
+                  ? `${uiText.brushTab} · ${uiText.brushActiveBadge}`
+                  : uiText.brushTab}
+              </span>
+            </button>
+          )}
           <div className="w-full max-w-[680px] flex flex-col items-center justify-center my-auto">
             {frameView ? (
               <FrameWallPreview
@@ -2589,6 +2637,7 @@ export default function App() {
                     onClick={() => {
                       setOilConfig(IMPASTO_OIL_CONFIG);
                       setOilBrushTransparency(0.85);
+                      handleClearOilMask();
                     }}
                     className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
                   >
@@ -4651,37 +4700,79 @@ export default function App() {
 
                   {(brushTool === 'unifyBg' || unifyBgActive) && (
                     <div className="pt-2 border-t border-[#2b334b] space-y-2">
-                      <div className="flex justify-between text-[11px]">
-                        <span className="text-[#9aa2b8]">{s.unifyStrengthLabel}</span>
-                        <span className="font-mono-num font-semibold text-[#f59f33]">
-                          {params.unifyStrength}%
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] text-[#9aa2b8]">{s.bgAutoToggle}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleParamsChange({ unifyBackground: !params.unifyBackground })
+                          }
+                          className={`px-2.5 py-1 rounded-md border text-[10px] font-semibold cursor-pointer ${
+                            params.unifyBackground
+                              ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                              : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                          }`}
+                        >
+                          {params.unifyBackground ? 'ON' : 'OFF'}
+                        </button>
                       </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={params.unifyStrength}
-                        onChange={(e) =>
-                          handleParamsChange({ unifyStrength: Number(e.target.value) })
-                        }
-                        className="loly-slider loly-slider-gold"
-                      />
-                      <div className="grid grid-cols-4 gap-1 pt-1">
-                        {BG_TONES.map((tone) => (
-                          <button
-                            key={tone}
-                            type="button"
-                            onClick={() => handleParamsChange({ unifyBgTone: tone })}
-                            className={`py-1.5 px-1 rounded-md text-[10px] font-semibold border truncate cursor-pointer ${
-                              params.unifyBgTone === tone
-                                ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                                : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
-                            }`}
-                          >
-                            {t.unifyTones[tone]}
-                          </button>
-                        ))}
+
+                      {params.unifyBackground && (
+                        <div>
+                          <div className="flex justify-between text-[10.5px] mb-1">
+                            <span className="text-[#9aa2b8]">{s.bgToleranceLabel}</span>
+                            <span className="font-mono-num text-white">{params.bgTolerance}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={10}
+                            max={88}
+                            value={params.bgTolerance}
+                            onChange={(e) =>
+                              handleParamsChange({ bgTolerance: Number(e.target.value) })
+                            }
+                            className="loly-slider"
+                          />
+                        </div>
+                      )}
+
+                      <div>
+                        <div className="flex justify-between text-[11px] mb-1">
+                          <span className="text-[#9aa2b8]">{s.unifyStrengthLabel}</span>
+                          <span className="font-mono-num font-semibold text-[#f59f33]">
+                            {params.unifyStrength}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={params.unifyStrength}
+                          onChange={(e) =>
+                            handleParamsChange({ unifyStrength: Number(e.target.value) })
+                          }
+                          className="loly-slider loly-slider-gold"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="text-[10.5px] text-[#9aa2b8] block">{s.bgFillLabel}</span>
+                        <div className="grid grid-cols-4 gap-1">
+                          {BG_TONES.map((tone) => (
+                            <button
+                              key={tone}
+                              type="button"
+                              onClick={() => handleParamsChange({ unifyBgTone: tone })}
+                              className={`py-1.5 px-1 rounded-md text-[10px] font-semibold border truncate cursor-pointer ${
+                                params.unifyBgTone === tone
+                                  ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                                  : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                              }`}
+                            >
+                              {t.unifyTones[tone]}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   )}
@@ -4792,7 +4883,7 @@ export default function App() {
                 </button>
               </div>
               <div className="grid grid-cols-3 gap-1.5">
-                {(['2x1', '3x1', '2x2'] as FrameGridId[]).map((gId) => (
+                {(['1x1', '2x1', '3x1', '2x2', '3x2', '4x3'] as FrameGridId[]).map((gId) => (
                   <button
                     key={gId}
                     type="button"

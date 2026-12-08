@@ -274,6 +274,20 @@ function computeSmoothSubjectSalience(
   return smooth;
 }
 
+const INV_TWO_PI = 1 / (Math.PI * 2);
+
+function fastSin(rad: number): number {
+  let t = rad * INV_TWO_PI;
+  t -= Math.round(t);
+  const y = 8 * t * (1 - 2 * Math.abs(t));
+  return y * (0.775 + 0.225 * Math.abs(y));
+}
+
+function fastBell(d: number): number {
+  const d2 = d * d;
+  return 1 / (1 + d2 + 0.5 * d2 * d2);
+}
+
 function stampKnifeSlab(
   bufR: Float32Array,
   bufG: Float32Array,
@@ -309,21 +323,26 @@ function stampKnifeSlab(
 
   const invLen = 1 / Math.max(1, halfLen);
   const invThick = 1 / Math.max(1, halfThick);
+  const duStep = cosA * invLen;
+  const dvStep = -sinA * invThick;
+  const dxStart = minX - cx;
+  const dr = r2 - r1;
+  const dg = g2 - g1;
+  const db = b2 - b1;
 
   for (let y = minY; y <= maxY; y++) {
     const dy = y - cy;
     const rowOff = y * w;
-    for (let x = minX; x <= maxX; x++) {
-      const dx = x - cx;
-      const u = (dx * cosA + dy * sinA) * invLen;
-      const v = (-dx * sinA + dy * cosA) * invThick;
+    let u = (dxStart * cosA + dy * sinA) * invLen;
+    let v = (-dxStart * sinA + dy * cosA) * invThick;
 
-      const absU = Math.abs(u);
+    for (let x = minX; x <= maxX; x++, u += duStep, v += dvStep) {
+      const absU = u < 0 ? -u : u;
       if (absU > 1.04) continue;
 
-      const wobble = 0.05 * Math.sin(u * 2.8 + phase);
+      const wobble = 0.05 * fastSin(u * 2.8 + phase);
       const localHalfV = 1.0 - taper * absU * absU + wobble;
-      const absV = Math.abs(v);
+      const absV = v < 0 ? -v : v;
       if (absV > localHalfV + 0.08) continue;
 
       const edgeU = 1 - smoothstep(0.84, 1.02, absU);
@@ -331,15 +350,18 @@ function stampKnifeSlab(
       const mask = edgeU * edgeV;
       if (mask <= 0.01) continue;
 
-      const streak = 0.5 + 0.5 * Math.sin(v * 3.8 + phase);
-      const mixT = clamp((0.35 + 0.45 * v) * 0.55 + streak * 0.25, 0, 1);
-      const sr = r1 * (1 - mixT) + r2 * mixT;
-      const sg = g1 * (1 - mixT) + g2 * mixT;
-      const sb = b1 * (1 - mixT) + b2 * mixT;
+      const streak = 0.5 + 0.5 * fastSin(v * 3.8 + phase);
+      let mixT = (0.35 + 0.45 * v) * 0.55 + streak * 0.25;
+      if (mixT < 0) mixT = 0;
+      else if (mixT > 1) mixT = 1;
 
-      const normV = absV / Math.max(0.2, localHalfV);
-      const sideLip = Math.exp(-Math.pow((normV - 0.8) / 0.22, 2)) * 0.28;
-      const endLip = Math.exp(-Math.pow((u - 0.76) / 0.22, 2)) * 0.24 * (1 - normV * 0.3);
+      const sr = r1 + dr * mixT;
+      const sg = g1 + dg * mixT;
+      const sb = b1 + db * mixT;
+
+      const normV = absV / (localHalfV > 0.2 ? localHalfV : 0.2);
+      const sideLip = fastBell((normV - 0.8) * 4.5454545) * 0.28;
+      const endLip = fastBell((u - 0.76) * 4.5454545) * 0.24 * (1 - normV * 0.3);
       const softSweep = (streak - 0.5) * 0.06;
       const localHeight = (0.72 + sideLip + endLip + softSweep) * slabElevation;
 
@@ -384,9 +406,16 @@ export function buildImpastoDetailOilCanvas(
   const weaveFreq = (Math.PI * 2) / Math.max(2.8, 3.6 * scale);
   const isNocturne = config.palette === 'nocturne-cobalt';
   const isWarm = config.palette === 'warm-expressionist';
+  const isFauve = config.palette === 'fauvist-vivid';
+  const sinXTable = weave > 0.02 ? new Float32Array(w) : null;
+  if (sinXTable) {
+    for (let x = 0; x < w; x++) {
+      sinXTable[x] = Math.sin(x * weaveFreq) * weave * 3.2;
+    }
+  }
 
   for (let y = 0; y < h; y++) {
-    const sinY = weave > 0.02 ? Math.sin(y * weaveFreq) : 0;
+    const sinY = sinXTable ? Math.sin(y * weaveFreq) : 0;
     const rowOff = y * w;
     for (let x = 0; x < w; x++) {
       const o = (rowOff + x) * 4;
@@ -394,7 +423,7 @@ export function buildImpastoDetailOilCanvas(
       const sg = d[o + 1];
       const sb = d[o + 2];
 
-      const avg = (sr + sg + sb) / 3;
+      const avg = (sr + sg + sb) * 0.33333334;
       let r = (avg + (sr - avg) * 1.32 - 128) * 1.14 + 128;
       let g = (avg + (sg - avg) * 1.32 - 128) * 1.14 + 128;
       let b = (avg + (sb - avg) * 1.32 - 128) * 1.14 + 128;
@@ -406,14 +435,14 @@ export function buildImpastoDetailOilCanvas(
         r *= 1.06;
         g *= 1.01;
         b *= 0.93;
-      } else if (config.palette === 'fauvist-vivid') {
-        const lum = avg / 255;
+      } else if (isFauve) {
+        const lum = avg * 0.003921569;
         if (lum < 0.2) {
           b += (0.2 - lum) * 35;
         }
       }
 
-      const weaveTint = weave > 0.02 ? Math.sin(x * weaveFreq) * sinY * weave * 3.2 : 0;
+      const weaveTint = sinXTable ? sinXTable[x] * sinY : 0;
       d[o] = clamp(r + weaveTint, 0, 255);
       d[o + 1] = clamp(g + weaveTint, 0, 255);
       d[o + 2] = clamp(b + weaveTint, 0, 255);
@@ -432,13 +461,27 @@ export function buildImpastoDetailOilCanvas(
 export function renderImpastoBaseToCanvas(
   canvas: HTMLCanvasElement,
   sourceImage: HTMLImageElement,
-  config: ImpastoOilConfig = IMPASTO_OIL_CONFIG
+  config: ImpastoOilConfig = IMPASTO_OIL_CONFIG,
+  maxSimSide = 680
 ): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx || !sourceImage.complete || sourceImage.naturalWidth === 0) return;
+  const targetCtx = canvas.getContext('2d');
+  if (!targetCtx || !sourceImage.complete || sourceImage.naturalWidth === 0) return;
 
-  const w = canvas.width;
-  const h = canvas.height;
+  const targetW = canvas.width;
+  const targetH = canvas.height;
+  if (targetW <= 0 || targetH <= 0) return;
+
+  const maxTargetDim = Math.max(targetW, targetH);
+  const simRatio = maxTargetDim > maxSimSide ? maxSimSide / maxTargetDim : 1;
+  const w = simRatio < 1 ? Math.max(64, Math.round(targetW * simRatio)) : targetW;
+  const h = simRatio < 1 ? Math.max(64, Math.round(targetH * simRatio)) : targetH;
+  const simCanvas = simRatio < 1 ? document.createElement('canvas') : canvas;
+  if (simCanvas !== canvas) {
+    simCanvas.width = w;
+    simCanvas.height = h;
+  }
+  const ctx = simCanvas === canvas ? targetCtx : simCanvas.getContext('2d');
+  if (!ctx) return;
   const scale = w / 840;
 
   const crop = getCoverCrop(sourceImage.naturalWidth, sourceImage.naturalHeight, w, h);
@@ -964,15 +1007,31 @@ export function renderImpastoBaseToCanvas(
   const nhz = hz / hNorm;
 
   const bumpGain = (0.75 + relief * 1.45) / Math.max(0.65, scale * 0.9);
+  const useWeave = weave > 0.02;
+  const cosXWeave = useWeave ? new Float32Array(w) : null;
+  const sinXWeave = useWeave ? new Float32Array(w) : null;
+  if (cosXWeave && sinXWeave) {
+    for (let x = 0; x < w; x++) {
+      const wx = x * weaveFreq;
+      cosXWeave[x] = Math.cos(wx);
+      sinXWeave[x] = Math.sin(wx) * weave * 4.5;
+    }
+  }
+  const diffuseGain = 0.45 + relief * 0.62;
+  const specGain = relief * 54;
 
   for (let y = 0; y < h; y++) {
     const ny = y / h;
+    const vy = ny - 0.46;
+    const vy2 = vy * vy;
     const yUp = y > 0 ? y - 1 : 0;
     const yDn = y < h - 1 ? y + 1 : h - 1;
     const rowOff = y * w;
     const upOff = yUp * w;
     const dnOff = yDn * w;
-    const sinY = weave > 0.02 ? Math.sin(y * weaveFreq) : 0;
+    const wy = y * weaveFreq;
+    const sinY = useWeave ? Math.sin(wy) : 0;
+    const cosY = useWeave ? Math.cos(wy) : 0;
 
     for (let x = 0; x < w; x++) {
       const idx = rowOff + x;
@@ -982,11 +1041,11 @@ export function renderImpastoBaseToCanvas(
       let dHdx = (smoothH[rowOff + xRt] - smoothH[rowOff + xLt]) * bumpGain;
       let dHdy = (smoothH[dnOff + x] - smoothH[upOff + x]) * bumpGain;
 
-      if (weave > 0.02) {
+      if (cosXWeave) {
         const thinness = clamp(1.0 - smoothH[idx] * 0.72, 0.2, 1.0);
         const wAmp = weave * 0.24 * thinness;
-        dHdx += Math.cos(x * weaveFreq) * wAmp;
-        dHdy += Math.cos(y * weaveFreq) * wAmp;
+        dHdx += cosXWeave[x] * wAmp;
+        dHdy += cosY * wAmp;
       }
 
       const invLenN = 1 / Math.sqrt(dHdx * dHdx + dHdy * dHdy + 1);
@@ -995,27 +1054,40 @@ export function renderImpastoBaseToCanvas(
       const nzN = invLenN;
 
       const ndotl = nxN * lx + nyN * ly + nzN * lz;
-      const diffuse = 1.0 + (ndotl - lz) * (0.45 + relief * 0.62);
+      const diffuse = 1.0 + (ndotl - lz) * diffuseGain;
 
-      const ndoth = Math.max(0, nxN * nhx + nyN * nhy + nzN * nhz);
-      const spec = Math.pow(ndoth, 26) * relief * 54;
+      const ndoth = nxN * nhx + nyN * nhy + nzN * nhz;
+      let spec = 0;
+      if (ndoth > 0.65) {
+        const s2 = ndoth * ndoth;
+        const s4 = s2 * s2;
+        const s8 = s4 * s4;
+        const s16 = s8 * s8;
+        spec = s16 * s8 * s2 * specGain;
+      }
 
-      const weaveTint = weave > 0.02 ? Math.sin(x * weaveFreq) * sinY * weave * 4.5 : 0;
+      const weaveTint = sinXWeave ? sinXWeave[x] * sinY : 0;
 
       const vx = x / w - 0.5;
-      const vy = ny - 0.46;
-      const dist2 = vx * vx + vy * vy;
+      const dist2 = vx * vx + vy2;
       const vig = 1.0 - clamp((dist2 - 0.16) * mood * 0.48, 0, 0.26);
+      const gain = diffuse * vig;
 
       const o = idx * 4;
-      out[o] = clamp(bufR[idx] * diffuse * vig + spec + weaveTint, 0, 255);
-      out[o + 1] = clamp(bufG[idx] * diffuse * vig + spec * 0.98 + weaveTint, 0, 255);
-      out[o + 2] = clamp(bufB[idx] * diffuse * vig + spec * 0.94 + weaveTint, 0, 255);
+      out[o] = clamp(bufR[idx] * gain + spec + weaveTint, 0, 255);
+      out[o + 1] = clamp(bufG[idx] * gain + spec * 0.98 + weaveTint, 0, 255);
+      out[o + 2] = clamp(bufB[idx] * gain + spec * 0.94 + weaveTint, 0, 255);
       out[o + 3] = 255;
     }
   }
 
   ctx.putImageData(outImg, 0, 0);
+  if (simCanvas !== canvas) {
+    targetCtx.clearRect(0, 0, targetW, targetH);
+    targetCtx.imageSmoothingEnabled = true;
+    targetCtx.imageSmoothingQuality = 'high';
+    targetCtx.drawImage(simCanvas, 0, 0, targetW, targetH);
+  }
 }
 
 /**
@@ -1112,7 +1184,7 @@ export function renderImpastoOilPreview(
   const baseCanvas = document.createElement('canvas');
   baseCanvas.width = w;
   baseCanvas.height = h;
-  renderImpastoBaseToCanvas(baseCanvas, sourceImage, config);
+  renderImpastoBaseToCanvas(baseCanvas, sourceImage, config, 1440);
 
   let hasAny = false;
   if (detailMask && detailMask.length > 0 && brushTransparency > 0.005) {

@@ -253,25 +253,54 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
     splitCompare,
   ]);
 
+  const compositeLiveRef = useRef(compositeLive);
+  compositeLiveRef.current = compositeLive;
+  const drawOverlayRef = useRef(drawOverlay);
+  drawOverlayRef.current = drawOverlay;
+  const prevSourceKeyRef = useRef<string>('');
+
   // Rebuild heavy 3D base + fine-detail cache ONLY when image, size, or oil config changes!
+  // Never depends on compositeLive/drawOverlay, so brush size, transparency, polarity, mask, and split stay <2ms!
   useEffect(() => {
     if (!sourceImage) return;
-    const base = document.createElement('canvas');
-    base.width = workWidth;
-    base.height = workHeight;
-    renderImpastoBaseToCanvas(base, sourceImage, config);
-    baseCanvasRef.current = base;
+    const sourceKey = `${sourceImage.src}|${workWidth}x${workHeight}`;
 
-    detailCanvasRef.current = buildImpastoDetailOilCanvas(
-      sourceImage,
-      workWidth,
-      workHeight,
-      config
-    );
+    const runRebuild = () => {
+      const base = baseCanvasRef.current ?? document.createElement('canvas');
+      if (base.width !== workWidth || base.height !== workHeight) {
+        base.width = workWidth;
+        base.height = workHeight;
+      }
+      renderImpastoBaseToCanvas(base, sourceImage, config, 680);
+      baseCanvasRef.current = base;
 
-    compositeLive();
-    drawOverlay();
-  }, [sourceImage, workWidth, workHeight, config, compositeLive, drawOverlay]);
+      detailCanvasRef.current = buildImpastoDetailOilCanvas(
+        sourceImage,
+        workWidth,
+        workHeight,
+        config
+      );
+
+      compositeLiveRef.current();
+      drawOverlayRef.current();
+    };
+
+    if (prevSourceKeyRef.current !== sourceKey || !baseCanvasRef.current) {
+      prevSourceKeyRef.current = sourceKey;
+      runRebuild();
+      return;
+    }
+
+    let rafId = 0;
+    const timerId = window.setTimeout(() => {
+      rafId = window.requestAnimationFrame(runRebuild);
+    }, 24);
+
+    return () => {
+      window.clearTimeout(timerId);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [sourceImage, workWidth, workHeight, config]);
 
   // Re-composite immediately when maskVersion, showMask, split, or original toggles change
   useEffect(() => {
@@ -307,14 +336,13 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
           const dx = px - cxPx;
           const dist = Math.hypot(dx, dy);
           if (dist <= radPx) {
-            // Soft feathered core: full strength inside 45% radius, smooth taper to 0 at edge
-            const strength = 1 - smoothstep(radPx * 0.38, radPx, dist);
+            // Soft feathered core with smooth progressive build-up & full erasure to 0
+            const strength = 1 - smoothstep(radPx * 0.25, radPx, dist);
             const idx = rowOff + gx;
             if (polarity === 'add') {
-              if (strength > mask[idx]) mask[idx] = strength;
+              mask[idx] = Math.min(1, mask[idx] + strength * 0.56);
             } else {
-              const erased = 1 - strength;
-              if (erased < mask[idx]) mask[idx] = erased;
+              mask[idx] = Math.max(0, mask[idx] - strength * 0.68);
             }
           }
         }
@@ -423,16 +451,24 @@ export const ImpastoOilCanvas: React.FC<ImpastoOilCanvasProps> = ({
           drawOverlay();
         }
       }}
-      onPointerUp={() => {
+      onPointerUp={(e) => {
         setDraggingSplit(false);
+        if (e.pointerType !== 'mouse') {
+          cursorNormRef.current = null;
+          drawOverlay();
+        }
         if (isPaintingRef.current) {
           isPaintingRef.current = false;
           lastPointRef.current = null;
           onBrushStrokeEnd();
         }
       }}
-      onPointerCancel={() => {
+      onPointerCancel={(e) => {
         setDraggingSplit(false);
+        if (e.pointerType !== 'mouse') {
+          cursorNormRef.current = null;
+          drawOverlay();
+        }
         if (isPaintingRef.current) {
           isPaintingRef.current = false;
           lastPointRef.current = null;

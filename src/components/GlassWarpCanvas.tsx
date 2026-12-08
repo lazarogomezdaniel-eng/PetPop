@@ -258,7 +258,12 @@ export const GlassWarpCanvas: React.FC<GlassWarpCanvasProps> = ({
     clearCanvasRef.current = buildFluidClearCanvas(sourceImage, workWidth, workHeight);
   }, [sourceImage, workWidth, workHeight]);
 
-  // Render fluid base (static or animated) and composite live transparency brush
+  const compositeLiveRef = useRef(compositeLive);
+  compositeLiveRef.current = compositeLive;
+  const drawOverlayRef = useRef(drawOverlay);
+  drawOverlayRef.current = drawOverlay;
+
+  // Render fluid base (static or animated) ONLY when image, dimensions, fluid options, or animate change!
   useEffect(() => {
     if (!sourceImage) return;
 
@@ -279,8 +284,8 @@ export const GlassWarpCanvas: React.FC<GlassWarpCanvasProps> = ({
       if (!showOriginal) {
         renderGlassWarpEffect(sourceImage, fluid, options, 0);
       }
-      compositeLive();
-      drawOverlay();
+      compositeLiveRef.current();
+      drawOverlayRef.current();
       return;
     }
 
@@ -288,12 +293,12 @@ export const GlassWarpCanvas: React.FC<GlassWarpCanvasProps> = ({
     const startTs = performance.now();
     const tick = (now: number) => {
       renderGlassWarpEffect(sourceImage, fluid, options, (now - startTs) / 1000);
-      compositeLive();
+      compositeLiveRef.current();
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [sourceImage, workWidth, workHeight, options, animate, showOriginal, compositeLive, drawOverlay]);
+  }, [sourceImage, workWidth, workHeight, options, animate, showOriginal]);
 
   // Instant <2ms live re-composite on transparency slider, mask clear/reset, or split change
   useEffect(() => {
@@ -445,16 +450,24 @@ export const GlassWarpCanvas: React.FC<GlassWarpCanvasProps> = ({
           drawOverlay();
         }
       }}
-      onPointerUp={() => {
+      onPointerUp={(e) => {
         setDraggingSplit(false);
+        if (e.pointerType !== 'mouse') {
+          cursorNormRef.current = null;
+          drawOverlay();
+        }
         if (isPaintingRef.current) {
           isPaintingRef.current = false;
           lastPointRef.current = null;
           onBrushStrokeEnd();
         }
       }}
-      onPointerCancel={() => {
+      onPointerCancel={(e) => {
         setDraggingSplit(false);
+        if (e.pointerType !== 'mouse') {
+          cursorNormRef.current = null;
+          drawOverlay();
+        }
         if (isPaintingRef.current) {
           isPaintingRef.current = false;
           lastPointRef.current = null;

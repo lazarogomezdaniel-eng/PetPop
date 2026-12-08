@@ -250,20 +250,41 @@ export const FlutedGlassCanvas: React.FC<FlutedGlassCanvasProps> = ({
     splitCompare,
   ]);
 
-  // Rebuild glass + clear layers ONLY when source image, dimensions, or fluted config change
+  const compositeLiveRef = useRef(compositeLive);
+  compositeLiveRef.current = compositeLive;
+  const drawOverlayRef = useRef(drawOverlay);
+  drawOverlayRef.current = drawOverlay;
+  const prevSourceKeyRef = useRef<string>('');
+
+  // Rebuild glass + clear layers ONLY when source image, dimensions, or fluted config change!
   useEffect(() => {
     if (!sourceImage) return;
-    const glass = document.createElement('canvas');
-    glass.width = workWidth;
-    glass.height = workHeight;
-    renderFlutedGlassEffect(glass, sourceImage, config);
-    glassCanvasRef.current = glass;
+    const sourceKey = `${sourceImage.src}|${workWidth}x${workHeight}`;
 
-    clearCanvasRef.current = buildFlutedClearCanvas(sourceImage, workWidth, workHeight, config);
+    const runRebuild = () => {
+      const glass = glassCanvasRef.current ?? document.createElement('canvas');
+      if (glass.width !== workWidth || glass.height !== workHeight) {
+        glass.width = workWidth;
+        glass.height = workHeight;
+      }
+      renderFlutedGlassEffect(glass, sourceImage, config);
+      glassCanvasRef.current = glass;
 
-    compositeLive();
-    drawOverlay();
-  }, [sourceImage, workWidth, workHeight, config, compositeLive, drawOverlay]);
+      clearCanvasRef.current = buildFlutedClearCanvas(sourceImage, workWidth, workHeight, config);
+
+      compositeLiveRef.current();
+      drawOverlayRef.current();
+    };
+
+    if (prevSourceKeyRef.current !== sourceKey || !glassCanvasRef.current) {
+      prevSourceKeyRef.current = sourceKey;
+      runRebuild();
+      return;
+    }
+
+    const rafId = window.requestAnimationFrame(runRebuild);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [sourceImage, workWidth, workHeight, config]);
 
   // Re-composite instantly on mask edits, transparency slider drag, showMask, split or original toggle
   useEffect(() => {
@@ -298,13 +319,12 @@ export const FlutedGlassCanvas: React.FC<FlutedGlassCanvasProps> = ({
           const dx = px - cxPx;
           const dist = Math.hypot(dx, dy);
           if (dist <= radPx) {
-            const strength = 1 - smoothstep(radPx * 0.32, radPx, dist);
+            const strength = 1 - smoothstep(radPx * 0.25, radPx, dist);
             const idx = rowOff + gx;
             if (polarity === 'add') {
-              if (strength > mask[idx]) mask[idx] = strength;
+              mask[idx] = Math.min(1, mask[idx] + strength * 0.56);
             } else {
-              const erased = 1 - strength;
-              if (erased < mask[idx]) mask[idx] = erased;
+              mask[idx] = Math.max(0, mask[idx] - strength * 0.68);
             }
           }
         }
@@ -433,18 +453,26 @@ export const FlutedGlassCanvas: React.FC<FlutedGlassCanvasProps> = ({
           drawOverlay();
         }
       }}
-      onPointerUp={() => {
+      onPointerUp={(e) => {
         setDraggingSplit(false);
         setDraggingFocal(false);
+        if (e.pointerType !== 'mouse') {
+          cursorNormRef.current = null;
+          drawOverlay();
+        }
         if (isPaintingRef.current) {
           isPaintingRef.current = false;
           lastPointRef.current = null;
           onBrushStrokeEnd();
         }
       }}
-      onPointerCancel={() => {
+      onPointerCancel={(e) => {
         setDraggingSplit(false);
         setDraggingFocal(false);
+        if (e.pointerType !== 'mouse') {
+          cursorNormRef.current = null;
+          drawOverlay();
+        }
         if (isPaintingRef.current) {
           isPaintingRef.current = false;
           lastPointRef.current = null;
