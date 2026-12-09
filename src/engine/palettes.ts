@@ -141,27 +141,35 @@ export interface PaletteDefinition {
 export const ARTISTIC_PALETTES: Record<PaletteId, PaletteDefinition> = {
   natural: {
     id: 'natural',
-    swatches: ['#2C241E', '#8A5A3B', '#D4A87E', '#EAE3D8'],
+    swatches: ['#3B2F2F', '#8B5E3C', '#D4A373', '#F2E8DC'],
   },
-  editorial: {
-    id: 'editorial',
-    swatches: ['#1F1815', '#B04622', '#DB9B5E', '#F4ECE1'],
-  },
-  pastel: {
-    id: 'pastel',
-    swatches: ['#505A78', '#E08E9B', '#F0CF95', '#8EC7B8'],
-  },
-  popart: {
-    id: 'popart',
-    swatches: ['#1842D6', '#E5258C', '#FF7B00', '#FFD200'],
+  facet: {
+    id: 'facet',
+    swatches: ['#1E1B5E', '#00C2E0', '#FF3D77', '#FFB830'],
   },
   wpap: {
     id: 'wpap',
-    swatches: ['#231B82', '#00B4D8', '#F72585', '#FFD60A'],
+    swatches: ['#231B82', '#F72585', '#00D2B8', '#FFD60A'],
+  },
+  popart: {
+    id: 'popart',
+    swatches: ['#1842D6', '#E5258C', '#FF6B00', '#FFE01B'],
+  },
+  editorial: {
+    id: 'editorial',
+    swatches: ['#22333B', '#B84A27', '#E09F5A', '#F5EDE0'],
+  },
+  pastel: {
+    id: 'pastel',
+    swatches: ['#5E6B8C', '#F28F9B', '#84C9B8', '#F8DDA4'],
+  },
+  sunset: {
+    id: 'sunset',
+    swatches: ['#241446', '#B51763', '#FF6B35', '#FFD166'],
   },
   graphite: {
     id: 'graphite',
-    swatches: ['#101012', '#494950', '#9797A0', '#F1F1F4'],
+    swatches: ['#121318', '#4A4E5A', '#9EA4B3', '#F4F5F8'],
   },
 };
 
@@ -169,6 +177,13 @@ export interface PaletteToneContext {
   minL: number;
   maxL: number;
   avgWarmth: number;
+}
+
+export interface PolyFinishParams {
+  facetTilt?: number;
+  facetRelief?: number;
+  colorVibrance?: number;
+  tonalContrast?: number;
 }
 
 function lerpHue(h1: number, h2: number, u: number): number {
@@ -189,52 +204,94 @@ function sampleHueStops(stops: [number, number][], t: number): number {
   return stops[stops.length - 1][1];
 }
 
-// Pure tone-based hue ramps in CIE LCh degrees:
-// 0/360=crimson-pink, 45=tangerine, 85=golden yellow, 155=mint, 210=cyan, 265=cobalt blue, 315=violet
-const POPART_WARM_HUES: [number, number][] = [
-  [0.0, 38],  // Rich burnt tangerine shadow
-  [0.32, 54], // Vibrant Pop tangerine orange
-  [0.62, 72], // Vivid golden amber
-  [0.85, 86], // Electric sunburst yellow
-  [1.0, 92],  // Luminous warm lemon highlight
-];
-
-const POPART_COOL_HUES: [number, number][] = [
-  [0.0, 282], // Deep electric indigo
-  [0.18, 272], // Rich royal cobalt blue
-  [0.42, 260], // Electric cobalt / ultramarine blue
-  [0.66, 236], // Vivid cerulean / sky blue
-  [0.86, 212], // Electric cyan-azure
-  [1.0, 200],  // Crisp ice-cyan highlight
-];
-
-const POPART_SHADOW_MAGENTA_HUES: [number, number][] = [
-  [0.0, 304], // Electric royal violet
-  [0.4, 326], // Vivid purple-magenta
-  [0.72, 348], // Hot pop pink-magenta
-  [1.0, 356],  // Bright coral-pink highlight
-];
-
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const u = Math.max(0, Math.min(1, (x - edge0) / Math.max(1e-5, edge1 - edge0)));
   return u * u * (3 - 2 * u);
 }
 
-/**
- * Pure tone-driven, form-preserving CIE LCh translucent paint glaze.
- *
- * Key guarantees:
- * 1. STRICTLY MONOTONIC LIGHTNESS: A single smooth lightness curve L(L0) is used for ALL
- *    triangles regardless of hue branch — so shadows, highlights, eyes, snout, and 3D form
- *    can NEVER invert or break with false luminance cliffs!
- * 2. ZERO SPATIAL ZONES: Independent of (x, y) coordinates; identical original tones always
- *    map to identical palette colors anywhere on the pet.
- * 3. CONTINUOUS POLAR HUE ARC (Cobalt -> Violet -> Magenta -> Tangerine -> Yellow):
- *    Eliminates harsh binary if/else boundaries without passing through muddy gray.
- * 4. TRANSLUCENT GLAZE OVER ORIGINAL: Blends the painted LCh glaze over the original RGB
- *    using `opacityNorm` (0..1, default 0.72) like translucent studio paint over an underpainting,
- *    preserving subtle fur texture and photographic volume.
- */
+function softQuantizeTone(t: number, bands: number, crispness: number): number {
+  const clamped = Math.max(0, Math.min(1, t));
+  const scaled = clamped * bands;
+  const idx = Math.floor(scaled);
+  const frac = scaled - idx;
+  const smoothFrac = smoothstep(0.5 - (1 - crispness) * 0.45, 0.5 + (1 - crispness) * 0.45, frac);
+  return Math.max(0, Math.min(1, (idx + smoothFrac) / bands));
+}
+
+const POPART_WARM_HUES: [number, number][] = [
+  [0.0, 352],
+  [0.3, 34],
+  [0.62, 64],
+  [0.86, 88],
+  [1.0, 95],
+];
+
+const POPART_COOL_HUES: [number, number][] = [
+  [0.0, 286],
+  [0.24, 266],
+  [0.52, 232],
+  [0.78, 202],
+  [1.0, 190],
+];
+
+export function applyPolySculpturalFinish(
+  rgb: RGB,
+  ctx?: PaletteToneContext,
+  finish?: PolyFinishParams
+): RGB {
+  const reliefNorm = Math.max(0, Math.min(1, (finish?.facetRelief ?? 38) / 100));
+  const vibranceDelta = ((finish?.colorVibrance ?? 58) - 50) / 50;
+  const contrastDelta = ((finish?.tonalContrast ?? 52) - 50) / 50;
+  const tilt = Math.max(-1, Math.min(1, finish?.facetTilt ?? 0));
+
+  if (
+    reliefNorm < 0.01 &&
+    Math.abs(vibranceDelta) < 0.02 &&
+    Math.abs(contrastDelta) < 0.02
+  ) {
+    return rgb;
+  }
+
+  const lab = rgbToLab(rgb.r, rgb.g, rgb.b);
+  const minL = ctx ? ctx.minL : 4;
+  const maxL = ctx ? ctx.maxL : 96;
+  const spanL = Math.max(20, maxL - minL);
+  const t = Math.max(0, Math.min(1, (lab.L - minL) / spanL));
+
+  let nextL = lab.L;
+  if (Math.abs(contrastDelta) >= 0.01) {
+    const gamma = Math.pow(2, contrastDelta * 0.58);
+    const curvedT =
+      t < 0.5
+        ? 0.5 * Math.pow(t * 2, gamma)
+        : 1 - 0.5 * Math.pow((1 - t) * 2, gamma);
+    const targetL = minL + curvedT * spanL;
+    nextL = lab.L * 0.25 + targetL * 0.75;
+  }
+
+  let nextA = lab.a;
+  let nextB = lab.b;
+  if (reliefNorm > 0.005 && Math.abs(tilt) > 0.001) {
+    const pupilGuard = smoothstep(3, 15, nextL);
+    const deltaL = tilt * reliefNorm * 11.8 * pupilGuard;
+    nextL = Math.max(1, Math.min(99.2, nextL + deltaL));
+    nextB += tilt * reliefNorm * 2.8 * pupilGuard;
+  }
+
+  const chroma = Math.hypot(nextA, nextB);
+  if (chroma > 0.4 && Math.abs(vibranceDelta) >= 0.01) {
+    const hueDeg = ((Math.atan2(nextB, nextA) * 180) / Math.PI + 360) % 360;
+    const satNorm = Math.min(1, chroma / 78);
+    const gain =
+      vibranceDelta >= 0
+        ? 1 + vibranceDelta * (0.68 * (1 - satNorm * 0.55))
+        : Math.max(0.08, 1 + vibranceDelta * 0.85);
+    return lchToRgbGamutSafe(nextL, chroma * gain, hueDeg);
+  }
+
+  return labToRgb(Math.max(0, Math.min(100, nextL)), nextA, nextB);
+}
+
 export function mapColorToPalette(
   r: number,
   g: number,
@@ -243,15 +300,16 @@ export function mapColorToPalette(
   ctx?: PaletteToneContext,
   _normX = 0.5,
   _normY = 0.5,
-  opacityPercent = 72
+  opacityPercent = 84,
+  finish?: PolyFinishParams
 ): RGB {
   if (paletteId === 'natural') {
-    return { r, g, b };
+    return applyPolySculpturalFinish({ r, g, b }, ctx, finish);
   }
 
   const alpha = Math.max(0, Math.min(1, opacityPercent / 100));
   if (alpha <= 0.005) {
-    return { r, g, b };
+    return applyPolySculpturalFinish({ r, g, b }, ctx, finish);
   }
 
   const origLab = rgbToLab(r, g, b);
@@ -261,156 +319,237 @@ export function mapColorToPalette(
   const minL = ctx ? ctx.minL : 2;
   const maxL = ctx ? ctx.maxL : 98;
   const spanL = Math.max(18, maxL - minL);
-
-  // Portrait-anchored normalized tonal value t in [0..1]
   const t = Math.max(0, Math.min(1, (origLab.L - minL) / spanL));
+  const tilt = Math.max(-1, Math.min(1, finish?.facetTilt ?? 0));
 
-  // Single strictly monotonic sculptural lightness shared by EVERY triangle (zero form breaks!)
   const sculpturalT =
-    t < 0.5 ? 0.5 * Math.pow(t * 2, 1.08) : 1 - 0.5 * Math.pow((1 - t) * 2, 1.08);
-  const baseL = Math.max(2, Math.min(98, origLab.L * 0.8 + sculpturalT * 96 * 0.2));
+    t < 0.5 ? 0.5 * Math.pow(t * 2, 1.1) : 1 - 0.5 * Math.pow((1 - t) * 2, 1.1);
+  const baseL = Math.max(2, Math.min(98.5, origLab.L * 0.76 + sculpturalT * 96 * 0.24));
 
-  const glazeBlend = (paint: RGB, glazeAlpha: number): RGB => ({
-    r: Math.round(r * (1 - glazeAlpha) + paint.r * glazeAlpha),
-    g: Math.round(g * (1 - glazeAlpha) + paint.g * glazeAlpha),
-    b: Math.round(b * (1 - glazeAlpha) + paint.b * glazeAlpha),
-  });
+  const labGlazeBlend = (paint: RGB, glazeAlpha: number): RGB => {
+    let out: RGB;
+    if (glazeAlpha >= 0.995) {
+      out = paint;
+    } else {
+      const pLab = rgbToLab(paint.r, paint.g, paint.b);
+      out = labToRgb(
+        origLab.L * (1 - glazeAlpha) + pLab.L * glazeAlpha,
+        origLab.a * (1 - glazeAlpha) + pLab.a * glazeAlpha,
+        origLab.b * (1 - glazeAlpha) + pLab.b * glazeAlpha
+      );
+    }
+    return applyPolySculpturalFinish(out, ctx, finish);
+  };
 
   if (paletteId === 'graphite') {
-    const paint = lchToRgbGamutSafe(baseL, 1.6, 78);
-    return glazeBlend(paint, alpha);
+    const silverHue = t < 0.48 ? 255 : 78;
+    const silverChroma = t < 0.48 ? (0.48 - t) * 5.2 : (t - 0.48) * 3.4;
+    const paint = lchToRgbGamutSafe(baseL, silverChroma, silverHue);
+    return labGlazeBlend(paint, alpha);
   }
 
-  // Smooth continuous tone descriptors purely from the original pixel's Lab (ZERO if/else cliffs!)
   const rawWarmth = origLab.a * 0.55 + origLab.b * 0.9;
   const refWarmth = ctx ? ctx.avgWarmth : 6;
 
-  // 0 for black/gray/white/cool fur -> smoothly rises to 1 for warm tan/brown/gold markings
   const warmWeight =
-    smoothstep(4, 18, origLab.b) *
-    smoothstep(5, 17, origC) *
-    smoothstep(Math.max(4, refWarmth - 1), Math.max(14, refWarmth + 9), rawWarmth);
+    smoothstep(3.5, 17, origLab.b) *
+    smoothstep(4.5, 16, origC) *
+    smoothstep(Math.max(3.5, refWarmth - 1.5), Math.max(13, refWarmth + 8.5), rawWarmth);
 
-  // 0 -> 1 for rosy/pink areas (tongue, pink nose/ear)
   const rosyWeight =
-    smoothstep(9, 20, origLab.a) *
+    smoothstep(8.5, 19.5, origLab.a) *
     smoothstep(0.45, 0.9, origLab.a / Math.max(1, Math.abs(origLab.b))) *
     smoothstep(14, 28, origLab.L);
 
-  // Helper: monotonic forward hue interpolation along Cobalt(255) -> Violet(305) -> Magenta(345) -> Orange(50) -> Yellow(84)
-  // Always travels through Violet/Magenta (NEVER through green or muddy gray!)
   const arcHueCoolToWarm = (coolH: number, warmH: number, w: number): number => {
     const target = warmH < coolH ? warmH + 360 : warmH;
     return (coolH + (target - coolH) * w) % 360;
   };
 
-  // --- POP-ART WARHOL (Translucent Cobalt/Cyan -> Violet/Magenta -> Tangerine/Yellow glaze) ---
-  if (paletteId === 'popart') {
-    // Strictly monotonic gentle shadow lift: keeps pupils pitch-black (L=0->0), lifts dark fur
-    // smoothly so cobalt/violet reads clearly without EVER inverting a single shadow or highlight!
+  // --- CRISTAL FACET (Justin Maller inspired dichroic jewel-cut low-poly) ---
+  if (paletteId === 'facet') {
     const uL = baseL / 100;
-    const popL = Math.max(
+    const jewelL = Math.max(
       2,
-      Math.min(98, baseL + 13 * Math.sin(Math.PI * uL) * Math.pow(1 - uL, 1.25))
+      Math.min(98.5, baseL + 10 * Math.sin(Math.PI * uL) * Math.pow(1 - uL, 1.15))
     );
+    const FACET_COOL: [number, number][] = [
+      [0.0, 278],
+      [0.26, 252],
+      [0.54, 206],
+      [0.8, 176],
+      [1.0, 188],
+    ];
+    const FACET_WARM: [number, number][] = [
+      [0.0, 316],
+      [0.28, 352],
+      [0.56, 32],
+      [0.84, 76],
+      [1.0, 92],
+    ];
 
-    const coolHue = sampleHueStops(POPART_COOL_HUES, t);
-    const warmHue = sampleHueStops(POPART_WARM_HUES, t);
+    const coolH = sampleHueStops(FACET_COOL, t);
+    const warmH = sampleHueStops(FACET_WARM, t);
+    let hue = arcHueCoolToWarm(coolH, warmH, warmWeight);
+    hue = lerpHue(hue, 344, rosyWeight * 0.85);
+    hue = (hue + tilt * 15 + 360) % 360;
 
-    // Smooth polar transition from Cobalt/Cyan -> Violet/Magenta -> Tangerine/Yellow by original tone!
-    let hue = arcHueCoolToWarm(coolHue, warmHue, warmWeight);
-    // Subtle violet/magenta facet shift on mid-dark shadow tones (purely smooth on original a* & t)
-    const shadowVioletCue =
-      (1 - warmWeight) *
-      smoothstep(0.1, 0.22, t) *
-      (1 - smoothstep(0.28, 0.44, t)) *
-      smoothstep(0.5, 4.5, origLab.a + 1.2);
-    hue = lerpHue(hue, 318, shadowVioletCue * 0.72);
-    hue = lerpHue(hue, 348, rosyWeight);
-
-    // Preserve razor-sharp dark pupils/nostrils and crisp white catchlights
-    const highlightFade = popL > 89 ? (100 - popL) / 11 : 1;
-    const shadowTaper = popL < 14 ? 0.35 + (popL / 14) * 0.65 : 1;
-    const paint = lchToRgbGamutSafe(popL, 118 * highlightFade * shadowTaper, hue);
-
-    return glazeBlend(paint, alpha);
+    const highlightFade = jewelL > 91 ? (100 - jewelL) / 9 : 1;
+    const shadowTaper = jewelL < 12 ? 0.3 + (jewelL / 12) * 0.7 : 1;
+    const paint = lchToRgbGamutSafe(jewelL, 108 * highlightFade * shadowTaper, hue);
+    return labGlazeBlend(paint, alpha);
   }
 
-  // --- POP-ART ARCOÍRIS / WPAP (Vibrant tonal steps glazed smoothly over original 3D form) ---
+  // --- WPAP POP (Wedha Abdul Rasyid stepped geometric Pop-Art planes) ---
   if (paletteId === 'wpap') {
+    const steppedT = softQuantizeTone(t, 6, 0.72);
     const uL = baseL / 100;
     const wpapL = Math.max(
       2,
-      Math.min(98, baseL + 12 * Math.sin(Math.PI * uL) * Math.pow(1 - uL, 1.2))
+      Math.min(
+        98.5,
+        (baseL * 0.58 + (6 + steppedT * 90) * 0.42) +
+          11 * Math.sin(Math.PI * uL) * Math.pow(1 - uL, 1.2)
+      )
     );
 
-    // Pure tone-value WPAP palette (cool/neutral ladder + warm ladder smoothly blended along polar arc)
     const WPAP_COOL_STOPS: [number, number][] = [
-      [0.0, 282],  // Deep Indigo
-      [0.2, 322],  // Royal Violet-Magenta
-      [0.4, 260],  // Electric Cobalt
-      [0.6, 210],  // Electric Cyan
-      [0.78, 162], // Vivid Mint-Turquoise
-      [0.92, 92],  // Sunburst Yellow highlight
-      [1.0, 192],  // Crisp Aqua highlight
+      [0.0, 284],
+      [0.2, 326],
+      [0.4, 256],
+      [0.6, 204],
+      [0.8, 156],
+      [0.94, 92],
+      [1.0, 102],
     ];
     const WPAP_WARM_STOPS: [number, number][] = [
-      [0.0, 346],  // Hot Crimson-Magenta shadow
-      [0.32, 34],  // Vivid Vermilion-Orange
-      [0.62, 64],  // Electric Tangerine-Amber
-      [0.88, 90],  // Sunburst Yellow
-      [1.0, 96],   // Luminous Lemon
+      [0.0, 336],
+      [0.28, 16],
+      [0.56, 52],
+      [0.82, 86],
+      [1.0, 96],
     ];
 
-    const coolHue = sampleHueStops(WPAP_COOL_STOPS, t);
-    const warmHue = sampleHueStops(WPAP_WARM_STOPS, t);
+    const coolHue = sampleHueStops(WPAP_COOL_STOPS, steppedT);
+    const warmHue = sampleHueStops(WPAP_WARM_STOPS, steppedT);
     let hue = arcHueCoolToWarm(coolHue, warmHue, warmWeight);
-    hue = lerpHue(hue, 350, rosyWeight);
+    hue = lerpHue(hue, 348, rosyWeight);
+    hue = (hue + tilt * 7 + 360) % 360;
 
-    const highlightFade = wpapL > 90 ? (100 - wpapL) / 10 : 1;
-    const shadowTaper = wpapL < 14 ? 0.35 + (wpapL / 14) * 0.65 : 1;
-    const paint = lchToRgbGamutSafe(wpapL, 122 * highlightFade * shadowTaper, hue);
-
-    return glazeBlend(paint, alpha);
+    const highlightFade = wpapL > 92 ? (100 - wpapL) / 8 : 1;
+    const shadowTaper = wpapL < 12 ? 0.32 + (wpapL / 12) * 0.68 : 1;
+    const paint = lchToRgbGamutSafe(wpapL, 126 * highlightFade * shadowTaper, hue);
+    return labGlazeBlend(paint, alpha);
   }
 
-  // --- CÁLIDO EDITORIAL (Fine-art warm terracotta, cognac & stone glaze over original form) ---
+  // --- WARHOL POP-ART ---
+  if (paletteId === 'popart') {
+    const steppedT = softQuantizeTone(t, 5, 0.58);
+    const uL = baseL / 100;
+    const popL = Math.max(
+      2,
+      Math.min(98.5, baseL + 12 * Math.sin(Math.PI * uL) * Math.pow(1 - uL, 1.22))
+    );
+
+    const coolHue = sampleHueStops(POPART_COOL_HUES, steppedT);
+    const warmHue = sampleHueStops(POPART_WARM_HUES, steppedT);
+    let hue = arcHueCoolToWarm(coolHue, warmHue, warmWeight);
+    const shadowVioletCue =
+      (1 - warmWeight) *
+      smoothstep(0.08, 0.22, t) *
+      (1 - smoothstep(0.3, 0.48, t));
+    hue = lerpHue(hue, 324, shadowVioletCue * 0.78);
+    hue = lerpHue(hue, 348, rosyWeight);
+
+    const highlightFade = popL > 90 ? (100 - popL) / 10 : 1;
+    const shadowTaper = popL < 13 ? 0.32 + (popL / 13) * 0.68 : 1;
+    const paint = lchToRgbGamutSafe(popL, 120 * highlightFade * shadowTaper, hue);
+    return labGlazeBlend(paint, alpha);
+  }
+
+  // --- ATARDECER DORADO / GOLDEN SUNSET ---
+  if (paletteId === 'sunset') {
+    const uL = baseL / 100;
+    const sunL = Math.max(
+      2,
+      Math.min(98.5, baseL + 9 * Math.sin(Math.PI * uL) * Math.pow(1 - uL, 1.2))
+    );
+    const SUN_COOL: [number, number][] = [
+      [0.0, 286],
+      [0.32, 322],
+      [0.64, 18],
+      [0.88, 74],
+      [1.0, 90],
+    ];
+    const SUN_WARM: [number, number][] = [
+      [0.0, 342],
+      [0.3, 26],
+      [0.62, 58],
+      [0.88, 84],
+      [1.0, 94],
+    ];
+    const coolH = sampleHueStops(SUN_COOL, sculpturalT);
+    const warmH = sampleHueStops(SUN_WARM, sculpturalT);
+    let hue = arcHueCoolToWarm(coolH, warmH, warmWeight * 0.8 + 0.2);
+    hue = (hue + tilt * 10 + 360) % 360;
+
+    const highlightFade = sunL > 91 ? (100 - sunL) / 9 : 1;
+    const shadowTaper = sunL < 12 ? 0.35 + (sunL / 12) * 0.65 : 1;
+    const paint = lchToRgbGamutSafe(sunL, 96 * highlightFade * shadowTaper, hue);
+    return labGlazeBlend(paint, alpha);
+  }
+
+  // --- TERRACOTA EDITORIAL (Charis Tsevis split-toned slate-teal & burnt sienna) ---
   if (paletteId === 'editorial') {
-    const warmHue = lerpHue(36, 68, sculpturalT);
-    const coolHue = lerpHue(215, 82, sculpturalT);
-    const targetHue = lerpHue(coolHue, warmHue, warmWeight);
-    const blendedHue = origC > 5 ? lerpHue(targetHue, origHue360, 0.32) : targetHue;
+    const warmHue = sampleHueStops(
+      [
+        [0.0, 28],
+        [0.38, 42],
+        [0.72, 64],
+        [1.0, 84],
+      ],
+      sculpturalT
+    );
+    const coolHue = sampleHueStops(
+      [
+        [0.0, 232],
+        [0.42, 206],
+        [0.78, 86],
+        [1.0, 88],
+      ],
+      sculpturalT
+    );
+    const targetHue = lerpHue(coolHue, warmHue, warmWeight * 0.82 + 0.18);
+    const blendedHue = origC > 6 ? lerpHue(targetHue, origHue360, 0.24) : targetHue;
     const bell = Math.sin(Math.min(1, Math.max(0, sculpturalT)) * Math.PI);
-    const targetChroma = (6 + bell * 16) * (1 - warmWeight) + (12 + bell * 44) * warmWeight;
+    const targetChroma = (10 + bell * 22) * (1 - warmWeight) + (18 + bell * 52) * warmWeight;
     const paint = lchToRgbGamutSafe(baseL, targetChroma, blendedHue);
-
-    return glazeBlend(paint, alpha);
+    return labGlazeBlend(paint, alpha);
   }
 
-  // --- PASTEL SUAVE (Luminous Scandinavian / gallery pastel glaze over original form) ---
-  const pastelL = 16 + baseL * 0.82;
+  // --- NÓRDICO PASTEL ---
+  const pastelL = Math.min(98.5, 14 + baseL * 0.84);
   const warmPastel = sampleHueStops(
     [
-      [0.0, 342], // Soft plum-berry
-      [0.42, 24], // Dusty coral-blush
-      [0.78, 68], // Buttercream apricot
-      [1.0, 84],
+      [0.0, 338],
+      [0.4, 22],
+      [0.76, 66],
+      [1.0, 86],
     ],
     sculpturalT
   );
   const coolPastel = sampleHueStops(
     [
-      [0.0, 268], // Soft slate-periwinkle
-      [0.48, 210], // Powder sky blue
-      [0.8, 166], // Soft eucalyptus mint
-      [1.0, 148],
+      [0.0, 266],
+      [0.46, 206],
+      [0.78, 166],
+      [1.0, 152],
     ],
     sculpturalT
   );
   let pastelHue = arcHueCoolToWarm(coolPastel, warmPastel, warmWeight);
-  pastelHue = lerpHue(pastelHue, 352, rosyWeight);
+  pastelHue = lerpHue(pastelHue, 350, rosyWeight);
   const pastelBell = Math.sin(Math.min(1, Math.max(0, sculpturalT)) * Math.PI);
-  const paint = lchToRgbGamutSafe(pastelL, 16 + pastelBell * 28, pastelHue);
-
-  return glazeBlend(paint, alpha);
+  const paint = lchToRgbGamutSafe(pastelL, 20 + pastelBell * 36, pastelHue);
+  return labGlazeBlend(paint, alpha);
 }

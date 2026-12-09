@@ -6,7 +6,15 @@ export type BrushPolarity = 'add' | 'subtract';
 
 export type AspectRatioOption = 'original' | '1:1' | '4:5' | '3:4' | 'a4';
 
-export type PaletteId = 'natural' | 'editorial' | 'pastel' | 'popart' | 'wpap' | 'graphite';
+export type PaletteId =
+  | 'natural'
+  | 'facet'
+  | 'wpap'
+  | 'popart'
+  | 'editorial'
+  | 'pastel'
+  | 'sunset'
+  | 'graphite';
 
 export type PbnColorCount = 12 | 16 | 20;
 
@@ -65,7 +73,10 @@ export interface StudioParams {
   edgeSensitivity: number; // 0 .. 100
   aspectRatio: AspectRatioOption;
   palette: PaletteId;
-  paletteOpacity?: number; // 0 .. 100 (translucent glaze opacity over original tones)
+  paletteOpacity?: number; // 0 .. 100 (perceptual Lab glaze intensity for artistic palettes)
+  facetRelief?: number; // 0 .. 100 (3D crystal/origami facet normal lighting)
+  colorVibrance?: number; // 0 .. 100 (perceptual CIE LCh vibrance, 50 = neutral)
+  tonalContrast?: number; // 0 .. 100 (sculptural CIE L* S-curve contrast, 50 = neutral)
   showMesh: boolean;
   pbnColors: PbnColorCount;
   seed: number;

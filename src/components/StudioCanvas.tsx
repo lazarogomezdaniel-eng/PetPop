@@ -68,6 +68,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const [isPainting, setIsPainting] = useState(false);
+  const lastPaintPosRef = useRef<{ nx: number; ny: number } | null>(null);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -197,20 +198,11 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       const p = i * 4;
       const bgVal = bgMaskMap[i] ?? 0;
 
-      if ((isBgTool || showBrushMask) && Math.abs(bgVal) > 0.04) {
-        if (bgVal < 0) {
-          // Selected subtle unification zone: LolyLine action green overlay
-          data[p] = 31;
-          data[p + 1] = 216;
-          data[p + 2] = 138;
-          data[p + 3] = Math.round(Math.min(1, -bgVal) * (isPainting ? 120 : 88));
-        } else {
-          // Protected pet silhouette region: LolyLine studio cyan-blue overlay
-          data[p] = 95;
-          data[p + 1] = 164;
-          data[p + 2] = 249;
-          data[p + 3] = Math.round(Math.min(1, bgVal) * (isPainting ? 120 : 88));
-        }
+      if ((isBgTool || showBrushMask) && bgVal < -0.03) {
+        data[p] = 31;
+        data[p + 1] = 216;
+        data[p + 2] = 138;
+        data[p + 3] = Math.round(Math.min(1, -bgVal) * (isPainting ? 128 : 94));
         continue;
       }
 
@@ -257,6 +249,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
 
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     setIsPainting(true);
+    lastPaintPosRef.current = { nx: coords.nx, ny: coords.ny };
     onBrushStrokeStart();
     onBrushPaint(coords.nx, coords.ny, resolvePolarity(e.altKey));
   };
@@ -273,7 +266,24 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     }
 
     if (isPainting && brushTool !== 'none') {
-      onBrushPaint(coords.nx, coords.ny, resolvePolarity(e.altKey));
+      const pol = resolvePolarity(e.altKey);
+      const prev = lastPaintPosRef.current;
+      if (!prev) {
+        onBrushPaint(coords.nx, coords.ny, pol);
+      } else {
+        const dist = Math.hypot(coords.nx - prev.nx, coords.ny - prev.ny);
+        const step = Math.max(0.008, brushRadiusNorm * 0.28);
+        const steps = Math.max(1, Math.ceil(dist / step));
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps;
+          onBrushPaint(
+            prev.nx + (coords.nx - prev.nx) * t,
+            prev.ny + (coords.ny - prev.ny) * t,
+            pol
+          );
+        }
+      }
+      lastPaintPosRef.current = { nx: coords.nx, ny: coords.ny };
     }
   };
 
@@ -293,6 +303,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
 
     if (isPainting) {
       setIsPainting(false);
+      lastPaintPosRef.current = null;
       try {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);

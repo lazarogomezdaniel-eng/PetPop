@@ -1,6 +1,12 @@
 import Delaunator from 'delaunator';
-import { computeBackgroundMask } from './backgroundRemoval';
-import { labToRgb, mapColorToPalette, rgbToLab, type PaletteToneContext } from './palettes';
+import {
+  applyPolySculpturalFinish,
+  labToRgb,
+  mapColorToPalette,
+  rgbToLab,
+  type PaletteToneContext,
+  type PolyFinishParams,
+} from './palettes';
 import { quantizePaintByNumbers } from './paintByNumbers';
 import { computeSobelMap } from './sobel';
 import type { PaletteColorEntry, TriangleData, WorkerRequest, WorkerResponse } from './types';
@@ -64,84 +70,54 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const globalRng = mulberry32(params.seed);
   const detailRng = mulberry32((params.seed ^ 0x9e3779b9) >>> 0);
 
-  // Step 1B: Build continuous feathered selective unification field u(x,y) in [0..1]
+  // Step 1B: Direct manual Single-Tone Zone Unification (zero broken auto flood-fill!)
   let hasManualBgUnify = false;
   for (let i = 0; i < bgMaskMap.length; i++) {
-    if (bgMaskMap[i] < -0.04) {
+    if (bgMaskMap[i] < -0.02) {
       hasManualBgUnify = true;
       break;
     }
   }
-  const unifyStrengthNorm = Math.max(0, Math.min(1, (params.unifyStrength ?? 65) / 100));
-  const unifyBgActive = (params.unifyBackground || hasManualBgUnify) && unifyStrengthNorm > 0.01;
+  const unifyStrengthNorm = Math.max(0, Math.min(1, (params.unifyStrength ?? 92) / 100));
+  const unifyBgActive = hasManualBgUnify && unifyStrengthNorm > 0.005;
 
   let unifyField: Float32Array | null = null;
-  let zoneL: Float32Array | null = null;
-  let zoneA: Float32Array | null = null;
-  let zoneB: Float32Array | null = null;
-  let boundaryPoints: number[] = [];
+  let unifyTargetRgb: { r: number; g: number; b: number } | null = null;
+  let unifyTargetLab: { L: number; a: number; b: number } | null = null;
+  const boundaryPoints: number[] = [];
 
   const uW = brushWidth > 0 ? brushWidth : 128;
   const uH = brushHeight > 0 ? brushHeight : 128;
 
   if (unifyBgActive) {
-    const field = new Float32Array(uW * uH);
-
-    // Optional auto exterior base mask (softly feathered so it never looks harsh)
-    if (params.unifyBackground) {
-      const bgRes = computeBackgroundMask(
-        pixels,
-        sobel,
-        width,
-        height,
-        true,
-        params.bgTolerance,
-        bgMaskMap,
-        brushMap,
-        uW,
-        uH
-      );
-      const rawAuto = new Float32Array(uW * uH);
-      for (let by = 0; by < uH; by++) {
-        const py = Math.min(height - 1, Math.floor(((by + 0.5) / uH) * height));
-        const pRow = py * width;
-        const bRow = by * uW;
-        for (let bx = 0; bx < uW; bx++) {
-          const px = Math.min(width - 1, Math.floor(((bx + 0.5) / uW) * width));
-          rawAuto[bRow + bx] = bgRes.fgMask[pRow + px] === 0 ? 1 : 0;
-        }
-      }
-      // Gentle 3x3 feather pass on auto mask so transitions remain silky and non-invasive
-      for (let by = 0; by < uH; by++) {
-        for (let bx = 0; bx < uW; bx++) {
-          let sum = 0;
-          let cnt = 0;
-          for (let dy = -1; dy <= 1; dy++) {
-            const ny = by + dy;
-            if (ny < 0 || ny >= uH) continue;
-            for (let dx = -1; dx <= 1; dx++) {
-              const nx = bx + dx;
-              if (nx < 0 || nx >= uW) continue;
-              sum += rawAuto[ny * uW + nx];
-              cnt++;
-            }
-          }
-          field[by * uW + bx] = sum / cnt;
-        }
-      }
-    }
-
-    // Merge selective manual brush strokes: negative = unify zone (0..1), positive = protect pet
-    for (let i = 0; i < field.length && i < bgMaskMap.length; i++) {
+    const rawField = new Float32Array(uW * uH);
+    for (let i = 0; i < rawField.length && i < bgMaskMap.length; i++) {
       const mVal = bgMaskMap[i];
       if (mVal < -0.02) {
-        field[i] = Math.max(field[i], Math.min(1, -mVal));
-      } else if (mVal > 0.04) {
-        field[i] = Math.max(0, field[i] * (1 - Math.min(1, mVal)));
+        rawField[i] = Math.min(1, -mVal);
       }
     }
 
-    // Extract clean boundary contour vertices wherever the painted zone borders the pet
+    const field = new Float32Array(uW * uH);
+    for (let by = 0; by < uH; by++) {
+      for (let bx = 0; bx < uW; bx++) {
+        const cVal = rawField[by * uW + bx];
+        let sum = 0;
+        let cnt = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = by + dy;
+          if (ny < 0 || ny >= uH) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = bx + dx;
+            if (nx < 0 || nx >= uW) continue;
+            sum += rawField[ny * uW + nx];
+            cnt++;
+          }
+        }
+        field[by * uW + bx] = Math.max(cVal, (cVal + sum / cnt) * 0.5);
+      }
+    }
+
     for (let by = 1; by < uH - 1; by++) {
       const row = by * uW;
       for (let bx = 1; bx < uW - 1; bx++) {
@@ -157,85 +133,42 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       }
     }
 
-    // Normalized local Lab convolution (2-pass separable box blur, R=14 cells) strictly over
-    // selected pixels (weight = field[i]). Each painted zone smoothly harmonizes toward its OWN
-    // clean local exterior tone with ZERO color bleeding from the unselected pet!
-    const totalCells = uW * uH;
-    const wL = new Float32Array(totalCells);
-    const wA = new Float32Array(totalCells);
-    const wB = new Float32Array(totalCells);
-    const wSum = new Float32Array(totalCells);
-
-    for (let by = 0; by < uH; by++) {
-      const py = Math.min(height - 1, Math.floor(((by + 0.5) / uH) * height));
-      const pRow = py * width;
-      const bRow = by * uW;
-      for (let bx = 0; bx < uW; bx++) {
-        const idx = bRow + bx;
-        const u = field[idx];
-        if (u <= 0.02) continue;
-        const px = Math.min(width - 1, Math.floor(((bx + 0.5) / uW) * width));
-        const off = (pRow + px) * 4;
-        const lab = rgbToLab(pixels[off], pixels[off + 1], pixels[off + 2]);
-        wL[idx] = lab.L * u;
-        wA[idx] = lab.a * u;
-        wB[idx] = lab.b * u;
-        wSum[idx] = u;
-      }
-    }
-
-    const blurChannel = (src: Float32Array, radius: number): Float32Array => {
-      const tmp = new Float32Array(totalCells);
-      const out = new Float32Array(totalCells);
-      // Horizontal prefix-sum pass
-      for (let y = 0; y < uH; y++) {
-        const row = y * uW;
-        let acc = 0;
-        for (let x = 0; x <= Math.min(uW - 1, radius); x++) acc += src[row + x];
-        for (let x = 0; x < uW; x++) {
-          const left = Math.max(0, x - radius);
-          const right = Math.min(uW - 1, x + radius);
-          tmp[row + x] = acc / (right - left + 1);
-          const nextR = x + radius + 1;
-          if (nextR < uW) acc += src[row + nextR];
-          const oldL = x - radius;
-          if (oldL >= 0) acc -= src[row + oldL];
+    if (params.unifyBgTone === 'white') {
+      unifyTargetRgb = { r: 250, g: 250, b: 248 };
+    } else if (params.unifyBgTone === 'paper') {
+      unifyTargetRgb = { r: 240, g: 235, b: 225 };
+    } else if (params.unifyBgTone === 'dark') {
+      unifyTargetRgb = { r: 26, g: 28, b: 34 };
+    } else if (params.unifySampleRgb) {
+      unifyTargetRgb = params.unifySampleRgb;
+    } else {
+      let sumL = 0;
+      let sumA = 0;
+      let sumB = 0;
+      let wTotal = 0;
+      for (let by = 0; by < uH; by++) {
+        const py = Math.min(height - 1, Math.floor(((by + 0.5) / uH) * height));
+        const pRow = py * width;
+        const bRow = by * uW;
+        for (let bx = 0; bx < uW; bx++) {
+          const u = field[bRow + bx];
+          if (u <= 0.05) continue;
+          const px = Math.min(width - 1, Math.floor(((bx + 0.5) / uW) * width));
+          const off = (pRow + px) * 4;
+          const lab = rgbToLab(pixels[off], pixels[off + 1], pixels[off + 2]);
+          sumL += lab.L * u;
+          sumA += lab.a * u;
+          sumB += lab.b * u;
+          wTotal += u;
         }
       }
-      // Vertical prefix-sum pass
-      for (let x = 0; x < uW; x++) {
-        let acc = 0;
-        for (let y = 0; y <= Math.min(uH - 1, radius); y++) acc += tmp[y * uW + x];
-        for (let y = 0; y < uH; y++) {
-          const top = Math.max(0, y - radius);
-          const bot = Math.min(uH - 1, y + radius);
-          out[y * uW + x] = acc / (bot - top + 1);
-          const nextB = y + radius + 1;
-          if (nextB < uH) acc += tmp[nextB * uW + x];
-          const oldT = y - radius;
-          if (oldT >= 0) acc -= tmp[oldT * uW + x];
-        }
-      }
-      return out;
-    };
-
-    // Two separable box passes produce a smooth Gaussian local-zone tone field
-    const bL = blurChannel(blurChannel(wL, 12), 10);
-    const bA = blurChannel(blurChannel(wA, 12), 10);
-    const bB = blurChannel(blurChannel(wB, 12), 10);
-    const bW = blurChannel(blurChannel(wSum, 12), 10);
-
-    zoneL = new Float32Array(totalCells);
-    zoneA = new Float32Array(totalCells);
-    zoneB = new Float32Array(totalCells);
-    for (let i = 0; i < totalCells; i++) {
-      if (bW[i] > 1e-4) {
-        zoneL[i] = bL[i] / bW[i];
-        zoneA[i] = bA[i] / bW[i];
-        zoneB[i] = bB[i] / bW[i];
-      }
+      unifyTargetRgb =
+        wTotal > 1e-4
+          ? labToRgb(sumL / wTotal, sumA / wTotal, sumB / wTotal)
+          : { r: 236, g: 232, b: 224 };
     }
 
+    unifyTargetLab = rgbToLab(unifyTargetRgb.r, unifyTargetRgb.g, unifyTargetRgb.b);
     unifyField = field;
   }
 
@@ -244,14 +177,6 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     const gx = Math.min(uW - 1, Math.max(0, Math.floor((fx / width) * uW)));
     const gy = Math.min(uH - 1, Math.max(0, Math.floor((fy / height) * uH)));
     return unifyField[gy * uW + gx];
-  };
-
-  const sampleZoneLabAt = (fx: number, fy: number): { L: number; a: number; b: number } | null => {
-    if (!zoneL || !zoneA || !zoneB) return null;
-    const gx = Math.min(uW - 1, Math.max(0, Math.floor((fx / width) * uW)));
-    const gy = Math.min(uH - 1, Math.max(0, Math.floor((fy / height) * uH)));
-    const idx = gy * uW + gx;
-    return { L: zoneL[idx], a: zoneA[idx], b: zoneB[idx] };
   };
 
   // Step 2: Combine Sobel edges with manual Detail (+1) / Simplify (-1) brush map
@@ -370,11 +295,10 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     let weight: number;
     let minR: number;
 
-    if (u > 0.35) {
-      // Gently calm & broaden facets proportionally to selection strength
-      const calm = u * unifyStrengthNorm;
-      weight = Math.max(0.14, (edgeAlpha * g + baseWeight) * (1 - calm * 0.65));
-      minR = avgSpacing * (0.98 + calm * 0.52);
+    if (u > 0.2) {
+      const calm = Math.min(1, u * (0.35 + 0.65 * unifyStrengthNorm));
+      weight = Math.max(0.025, (edgeAlpha * g * (1 - calm * 0.94) + baseWeight) * (1 - calm * 0.72));
+      minR = avgSpacing * (1.02 + calm * 1.18);
     } else if (m < -0.05) {
       const simp = -m;
       weight = Math.max(0.015, (edgeAlpha * g + baseWeight) * (1 - simp * 0.88));
@@ -416,7 +340,11 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     for (let i = 0; i < totalPts; i++) {
       const px = points[i * 2];
       const py = points[i * 2 + 1];
-      if (i < fixedPrefixPointCount || sampleBrush(px, py) <= 0.12) {
+      if (
+        i < fixedPrefixPointCount ||
+        sampleBrush(px, py) <= 0.12 ||
+        (unifyBgActive && sampleUnifyAt(px, py) > 0.3)
+      ) {
         keptPoints.push(px, py);
       }
     }
@@ -457,7 +385,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       const px = Math.min(width - 2, Math.max(2, (bx + detailRng()) * cellW));
       const py = Math.min(height - 2, Math.max(2, (by + detailRng()) * cellH));
       const acceptRoll = detailRng();
-      if (unifyBgActive && sampleUnifyAt(px, py) > 0.6) continue;
+      if (unifyBgActive && sampleUnifyAt(px, py) > 0.3) continue;
 
       const ix = Math.floor(px);
       const iy = Math.floor(py);
@@ -489,23 +417,56 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     return [pixels[off], pixels[off + 1], pixels[off + 2]];
   };
 
-  // Optional explicit studio tint when user picks White / Warm Paper / Charcoal
-  const studioTintRgb =
-    params.unifyBgTone === 'white'
-      ? { r: 251, g: 251, b: 249 }
-      : params.unifyBgTone === 'paper'
-        ? { r: 242, g: 238, b: 230 }
-        : params.unifyBgTone === 'dark'
-          ? { r: 28, g: 28, b: 32 }
-          : null;
-  const studioTintLab = studioTintRgb
-    ? rgbToLab(studioTintRgb.r, studioTintRgb.g, studioTintRgb.b)
-    : null;
+  // Precompute smooth 96x96 portrait elevation field for 3D triangle normal crystal lighting (<0.2ms)
+  const elevSize = 96;
+  const rawElev = new Float32Array(elevSize * elevSize);
+  for (let ey = 0; ey < elevSize; ey++) {
+    const py = Math.min(height - 1, Math.floor(((ey + 0.5) / elevSize) * height));
+    const pRow = py * width;
+    const eRow = ey * elevSize;
+    for (let ex = 0; ex < elevSize; ex++) {
+      const px = Math.min(width - 1, Math.floor(((ex + 0.5) / elevSize) * width));
+      const off = (pRow + px) * 4;
+      rawElev[eRow + ex] =
+        (pixels[off] * 0.299 + pixels[off + 1] * 0.587 + pixels[off + 2] * 0.114) / 255;
+    }
+  }
+  const tmpElev = new Float32Array(elevSize * elevSize);
+  const elevField = new Float32Array(elevSize * elevSize);
+  const eRad = 3;
+  for (let y = 0; y < elevSize; y++) {
+    const row = y * elevSize;
+    for (let x = 0; x < elevSize; x++) {
+      let s = 0;
+      let c = 0;
+      for (let k = Math.max(0, x - eRad); k <= Math.min(elevSize - 1, x + eRad); k++) {
+        s += rawElev[row + k];
+        c++;
+      }
+      tmpElev[row + x] = s / c;
+    }
+  }
+  for (let x = 0; x < elevSize; x++) {
+    for (let y = 0; y < elevSize; y++) {
+      let s = 0;
+      let c = 0;
+      for (let k = Math.max(0, y - eRad); k <= Math.min(elevSize - 1, y + eRad); k++) {
+        s += tmpElev[k * elevSize + x];
+        c++;
+      }
+      elevField[y * elevSize + x] = s / c;
+    }
+  }
+  const sampleElev = (fx: number, fy: number): number => {
+    const gx = Math.min(elevSize - 1, Math.max(0, Math.floor((fx / width) * elevSize)));
+    const gy = Math.min(elevSize - 1, Math.max(0, Math.floor((fy / height) * elevSize)));
+    return elevField[gy * elevSize + gx];
+  };
+  const elevHeightScale = avgSpacing * 1.45;
 
-  // Store per-triangle subtle unification weight so artistic palettes respect studio tints smoothly
   const triUnifyWeights: number[] = [];
+  const triFacetTilts: number[] = [];
 
-  // Step 5: Sample triangles with clean silhouette separation + subtle local-zone CIE Lab unification
   for (let i = 0; i < triIndices.length; i += 3) {
     const i0 = triIndices[i] * 2;
     const i1 = triIndices[i + 1] * 2;
@@ -518,6 +479,26 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     const x2 = points[i2];
     const y2 = points[i2 + 1];
 
+    const z0 = sampleElev(x0, y0) * elevHeightScale;
+    const z1 = sampleElev(x1, y1) * elevHeightScale;
+    const z2 = sampleElev(x2, y2) * elevHeightScale;
+    const ux = x1 - x0;
+    const uy = y1 - y0;
+    const uz = z1 - z0;
+    const vx = x2 - x0;
+    const vy = y2 - y0;
+    const vz = z2 - z0;
+    const crossZ = ux * vy - uy * vx;
+    const signZ = crossZ >= 0 ? 1 : -1;
+    const nx = (uy * vz - uz * vy) * signZ;
+    const ny = (uz * vx - ux * vz) * signZ;
+    const nz = Math.abs(crossZ) + 1e-4;
+    const invN = 1 / Math.hypot(nx, ny, nz);
+    const lambert = (nx * -0.55 + ny * -0.62 + nz * 0.56) * invN - 0.56;
+    const edgeAngle = Math.atan2(uy, ux);
+    const prismWave = Math.sin(edgeAngle * 3.0 + (x0 + y0) * 0.015) * 0.24;
+    const rawTilt = Math.max(-1, Math.min(1, lambert * 1.95 + prismWave));
+
     const cx = (x0 + x1 + x2) / 3;
     const cy = (y0 + y1 + y2) / 3;
 
@@ -528,23 +509,21 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     const m2x = (cx + x2) * 0.5;
     const m2y = (cy + y2) * 0.5;
 
-    if (unifyBgActive) {
+    if (unifyBgActive && unifyTargetLab) {
       const uC = sampleUnifyAt(cx, cy);
       const u0 = sampleUnifyAt(m0x, m0y);
       const u1 = sampleUnifyAt(m1x, m1y);
       const u2 = sampleUnifyAt(m2x, m2y);
       const avgU = (uC * 2 + u0 + u1 + u2) / 5;
 
-      // On unselected pet triangles right along the painted silhouette border, ignore any sample
-      // point that spills into the painted exterior zone so outline edges stay 100% pure!
       let sumR = 0;
       let sumG = 0;
       let sumB = 0;
       let wSum = 0;
 
-      const isPetEdge = avgU < 0.25 && (uC > 0.45 || u0 > 0.45 || u1 > 0.45 || u2 > 0.45);
+      const isPetEdge = avgU < 0.28 && (uC > 0.42 || u0 > 0.42 || u1 > 0.42 || u2 > 0.42);
       const addSample = (px: number, py: number, uVal: number, weight: number) => {
-        if (isPetEdge && uVal > 0.45) return;
+        if (isPetEdge && uVal > 0.42) return;
         const p = samplePixel(px, py);
         sumR += p[0] * weight;
         sumG += p[1] * weight;
@@ -561,16 +540,17 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       let avgG = Math.round(sumG / Math.max(1, wSum));
       let avgB = Math.round(sumB / Math.max(1, wSum));
 
-      const blend = Math.min(1, avgU * unifyStrengthNorm);
-      if (blend > 0.02) {
+      const effU = Math.max(uC * 0.96, avgU);
+      const tU = Math.max(0, Math.min(1, (effU - 0.03) / 0.24));
+      const smoothU = tU * tU * (3 - 2 * tU);
+      const blend = Math.min(1, smoothU * unifyStrengthNorm);
+
+      if (blend > 0.01) {
         const origLab = rgbToLab(avgR, avgG, avgB);
-        const targetLab = studioTintLab ?? sampleZoneLabAt(cx, cy) ?? origLab;
-        // Subtle perceptual CIE Lab harmonization: melts clutter & uneven noise in the selected zone
-        // while keeping soft photographic transitions and natural geometric facets!
         const outRgb = labToRgb(
-          origLab.L * (1 - blend) + targetLab.L * blend,
-          origLab.a * (1 - blend) + targetLab.a * blend,
-          origLab.b * (1 - blend) + targetLab.b * blend
+          origLab.L * (1 - blend) + unifyTargetLab.L * blend,
+          origLab.a * (1 - blend) + unifyTargetLab.a * blend,
+          origLab.b * (1 - blend) + unifyTargetLab.b * blend
         );
         avgR = outRgb.r;
         avgG = outRgb.g;
@@ -587,9 +567,10 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
         r: avgR,
         g: avgG,
         b: avgB,
-        isUnifiedBg: avgU >= 0.45,
+        isUnifiedBg: smoothU >= 0.45,
       });
       triUnifyWeights.push(blend);
+      triFacetTilts.push(rawTilt * (1 - blend * 0.92));
       continue;
     }
 
@@ -614,12 +595,11 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       b: avgB,
     });
     triUnifyWeights.push(0);
+    triFacetTilts.push(rawTilt);
   }
 
-  // Step 5B: Apply artistic palette colorization strictly OVER the pet's true tonal range
-  // Anchored to a deterministic 48x48 image grid (independent of local triangle count) so
-  // subdividing the eye/detail zone never shifts exposure or hue anywhere else on the portrait!
-  if (params.palette !== 'natural' && triangles.length > 0) {
+  // Step 5B: Foreground-anchored Tone Histogram + Master Palette & 3D Facet Sculpting (ALL 8 palettes!)
+  if (triangles.length > 0) {
     const sampleGrid = 48;
     const fgL: number[] = [];
     const allL: number[] = [];
@@ -656,27 +636,55 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       avgWarmth: warmthAvg,
     };
 
+    const baseFinish: PolyFinishParams = {
+      facetRelief: params.facetRelief ?? 38,
+      colorVibrance: params.colorVibrance ?? 58,
+      tonalContrast: params.tonalContrast ?? 52,
+    };
+    const glazeOpacity = params.paletteOpacity ?? 84;
+
+    const unifiedFinalRgb = unifyTargetRgb
+      ? params.unifyBgTone !== 'exterior'
+        ? unifyTargetRgb
+        : params.palette === 'natural'
+          ? applyPolySculpturalFinish(unifyTargetRgb, toneCtx, { ...baseFinish, facetTilt: 0 })
+          : mapColorToPalette(
+              unifyTargetRgb.r,
+              unifyTargetRgb.g,
+              unifyTargetRgb.b,
+              params.palette,
+              toneCtx,
+              0.5,
+              0.5,
+              glazeOpacity,
+              { ...baseFinish, facetTilt: 0 }
+            )
+      : null;
+
     for (let i = 0; i < triangles.length; i++) {
       const t = triangles[i];
-      const normX = (t.x0 + t.x1 + t.x2) / (3 * width);
-      const normY = (t.y0 + t.y1 + t.y2) / (3 * height);
+      const uBlend = triUnifyWeights[i] ?? 0;
+      const triFinish: PolyFinishParams = {
+        ...baseFinish,
+        facetTilt: triFacetTilts[i] ?? 0,
+      };
+
       const mapped = mapColorToPalette(
         t.r,
         t.g,
         t.b,
         params.palette,
         toneCtx,
-        normX,
-        normY,
-        params.paletteOpacity ?? 72
+        0.5,
+        0.5,
+        glazeOpacity,
+        triFinish
       );
 
-      const uBlend = triUnifyWeights[i] ?? 0;
-      if (studioTintRgb && uBlend > 0.02) {
-        // Blend smoothly toward chosen clean studio backdrop tint (White / Warm Paper / Charcoal)
-        t.r = Math.round(mapped.r * (1 - uBlend) + studioTintRgb.r * uBlend);
-        t.g = Math.round(mapped.g * (1 - uBlend) + studioTintRgb.g * uBlend);
-        t.b = Math.round(mapped.b * (1 - uBlend) + studioTintRgb.b * uBlend);
+      if (unifiedFinalRgb && uBlend > 0.01) {
+        t.r = Math.round(mapped.r * (1 - uBlend) + unifiedFinalRgb.r * uBlend);
+        t.g = Math.round(mapped.g * (1 - uBlend) + unifiedFinalRgb.g * uBlend);
+        t.b = Math.round(mapped.b * (1 - uBlend) + unifiedFinalRgb.b * uBlend);
       } else {
         t.r = mapped.r;
         t.g = mapped.g;

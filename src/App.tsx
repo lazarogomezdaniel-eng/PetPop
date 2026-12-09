@@ -68,7 +68,7 @@ import {
   downloadStoryPng,
 } from './engine/exporters';
 import { quantizePaintByNumbers } from './engine/paintByNumbers';
-import { labDistanceSq, rgbToLab } from './engine/palettes';
+import { rgbToHex, rgbToLab } from './engine/palettes';
 import { renderTrianglesToCanvas } from './engine/renderer';
 import {
   FRAME_GRID_PRESETS,
@@ -100,6 +100,7 @@ import {
 } from './lib/capacitorBridge';
 import {
   renderScanlineRefractionEffect,
+  type ScanlineColorPaletteId,
   type ScanlineRefractionOptions,
 } from './utils/scanlineRefractionEffect';
 import {
@@ -153,12 +154,15 @@ const DEFAULT_PARAMS: StudioParams = {
   edgeSensitivity: 68,
   aspectRatio: 'original',
   palette: 'natural',
-  paletteOpacity: 72,
+  paletteOpacity: 84,
+  facetRelief: 38,
+  colorVibrance: 58,
+  tonalContrast: 52,
   showMesh: false,
   pbnColors: 16,
   seed: 42,
   unifyBackground: false,
-  unifyStrength: 65,
+  unifyStrength: 92,
   bgTolerance: 42,
   unifyBgTone: 'exterior',
   unifySampleRgb: null,
@@ -178,6 +182,8 @@ const DEFAULT_DOT_OPTIONS: Required<Omit<SilhouetteDotMosaicOptions, 'externalMa
   edgeSharpness: 0.45,
   silhouetteMode: 'preserve',
   bgColor: '#000000',
+  bokehAmount: 0,
+  bokehSize: 1.35,
   externalMask: null,
 };
 
@@ -192,6 +198,28 @@ const DEFAULT_SCANLINE_OPTIONS: Required<ScanlineRefractionOptions> = {
   lineGlow: 1.25,
   colorMix: 0.14,
   bgColor: '#0B0316',
+  colorPalette: 'iridescent',
+  hueShift: 0,
+  colorSaturation: 1,
+  colorContrast: 1,
+};
+
+const SCANLINE_PALETTE_ORDER: ScanlineColorPaletteId[] = [
+  'iridescent',
+  'true-photo',
+  'cyber-neon',
+  'solar-gold',
+  'arctic-aurora',
+  'silver-mono',
+];
+
+const SCANLINE_PALETTE_SWATCHES: Record<ScanlineColorPaletteId, string[]> = {
+  iridescent: ['#38105C', '#7C3AED', '#2EE5C8', '#FF5C76'],
+  'true-photo': ['#3B2F2F', '#8B5E3C', '#D4A373', '#F5EDE0'],
+  'cyber-neon': ['#0C103E', '#F72585', '#00F5D4', '#E8FFFE'],
+  'solar-gold': ['#280A12', '#D9481E', '#F59F33', '#FFF3C4'],
+  'arctic-aurora': ['#061A28', '#0FA97C', '#64F2E6', '#9462FF'],
+  'silver-mono': ['#12141A', '#4E5566', '#A8B0C2', '#F8FAFC'],
 };
 
 const SCANLINE_BG_PRESETS: { color: string; labels: Record<Locale, string> }[] = [
@@ -217,6 +245,14 @@ const SCANLINE_LABELS: Record<
     lineGlow: string;
     colorMix: string;
     bgColor: string;
+    subTabWaves: string;
+    subTabColor: string;
+    paletteLabel: string;
+    palettes: Record<ScanlineColorPaletteId, string>;
+    hueShift: string;
+    colorSaturation: string;
+    colorContrast: string;
+    colorReset: string;
     animateOn: string;
     animateOff: string;
     exportHd: string;
@@ -238,6 +274,21 @@ const SCANLINE_LABELS: Record<
     lineGlow: 'Brillo de líneas',
     colorMix: 'Mezcla color foto',
     bgColor: 'Fondo base',
+    subTabWaves: 'Ondas 3D',
+    subTabColor: 'Tratamiento Color',
+    paletteLabel: 'Paleta espectral',
+    palettes: {
+      iridescent: 'Iridiscente (Original)',
+      'true-photo': 'Foto Natural',
+      'cyber-neon': 'Ciber Neón',
+      'solar-gold': 'Oro Solar',
+      'arctic-aurora': 'Aurora Polar',
+      'silver-mono': 'Plata Editorial',
+    },
+    hueShift: 'Rotación de matiz',
+    colorSaturation: 'Saturación espectral',
+    colorContrast: 'Contraste lumínico',
+    colorReset: 'Color original',
     animateOn: 'Pausar onda',
     animateOff: 'Animar onda',
     exportHd: 'Descargar PNG HD 2x (Ondas)',
@@ -258,6 +309,21 @@ const SCANLINE_LABELS: Record<
     lineGlow: 'Line glow',
     colorMix: 'Original color mix',
     bgColor: 'Base background',
+    subTabWaves: '3D Waves',
+    subTabColor: 'Color Treatment',
+    paletteLabel: 'Spectral palette',
+    palettes: {
+      iridescent: 'Iridescent (Original)',
+      'true-photo': 'Natural Photo',
+      'cyber-neon': 'Cyber Neon',
+      'solar-gold': 'Solar Gold',
+      'arctic-aurora': 'Arctic Aurora',
+      'silver-mono': 'Silver Mono',
+    },
+    hueShift: 'Hue rotation',
+    colorSaturation: 'Spectral saturation',
+    colorContrast: 'Luma contrast',
+    colorReset: 'Original color',
     animateOn: 'Pause wave',
     animateOff: 'Animate wave',
     exportHd: 'Download HD 2x PNG (Waves)',
@@ -278,6 +344,21 @@ const SCANLINE_LABELS: Record<
     lineGlow: 'Éclat des lignes',
     colorMix: 'Mix couleur photo',
     bgColor: 'Fond de base',
+    subTabWaves: 'Ondes 3D',
+    subTabColor: 'Traitement Couleur',
+    paletteLabel: 'Palette spectrale',
+    palettes: {
+      iridescent: 'Iridescent (Original)',
+      'true-photo': 'Photo Naturelle',
+      'cyber-neon': 'Cyber Néon',
+      'solar-gold': 'Or Solaire',
+      'arctic-aurora': 'Aurore Polaire',
+      'silver-mono': 'Argent Éditorial',
+    },
+    hueShift: 'Rotation de teinte',
+    colorSaturation: 'Saturation spectrale',
+    colorContrast: 'Contraste lumineux',
+    colorReset: 'Couleur originale',
     animateOn: 'Pause onde',
     animateOff: 'Animer onde',
     exportHd: 'Télécharger PNG HD 2x (Ondes)',
@@ -888,6 +969,11 @@ const DOT_LABELS: Record<
     threshold: string;
     bgDim: string;
     sharpness: string;
+    bokehTitle: string;
+    bokehToggleOn: string;
+    bokehToggleOff: string;
+    bokehAmount: string;
+    bokehSize: string;
     bgColor: string;
     maskLabel: string;
     maskUpload: string;
@@ -916,6 +1002,11 @@ const DOT_LABELS: Record<
     threshold: 'Umbral de silueta',
     bgDim: 'Atenuación fondo',
     sharpness: 'Nitidez de contornos',
+    bokehTitle: 'Óptica Bokeh (brillos y matices)',
+    bokehToggleOn: 'Bokeh ON',
+    bokehToggleOff: 'Activar Bokeh',
+    bokehAmount: 'Brillos y matices Bokeh',
+    bokehSize: 'Diámetro halos Bokeh',
     bgColor: 'Fondo entre puntos',
     maskLabel: 'Máscara externa opcional',
     maskUpload: 'Cargar máscara',
@@ -943,6 +1034,11 @@ const DOT_LABELS: Record<
     threshold: 'Silhouette threshold',
     bgDim: 'Background dim',
     sharpness: 'Edge sharpness',
+    bokehTitle: 'Optical Bokeh (glints & nuances)',
+    bokehToggleOn: 'Bokeh ON',
+    bokehToggleOff: 'Enable Bokeh',
+    bokehAmount: 'Bokeh glints & tint',
+    bokehSize: 'Bokeh halo size',
     bgColor: 'Background color',
     maskLabel: 'Optional external mask',
     maskUpload: 'Load mask',
@@ -970,6 +1066,11 @@ const DOT_LABELS: Record<
     threshold: 'Seuil silhouette',
     bgDim: 'Atténuation fond',
     sharpness: 'Netteté des contours',
+    bokehTitle: 'Optique Bokeh (éclats et nuances)',
+    bokehToggleOn: 'Bokeh ON',
+    bokehToggleOff: 'Activer Bokeh',
+    bokehAmount: 'Éclats et nuances Bokeh',
+    bokehSize: 'Diamètre halos Bokeh',
     bgColor: 'Couleur de fond',
     maskLabel: 'Masque externe optionnel',
     maskUpload: 'Charger masque',
@@ -983,19 +1084,23 @@ const DOT_LABELS: Record<
 const ASPECT_OPTIONS: AspectRatioOption[] = ['original', '1:1', '4:5', '3:4', 'a4'];
 const PALETTE_ORDER: PaletteId[] = [
   'natural',
+  'facet',
+  'wpap',
+  'popart',
   'editorial',
   'pastel',
-  'popart',
-  'wpap',
+  'sunset',
   'graphite',
 ];
 const PALETTE_SWATCHES: Record<PaletteId, string[]> = {
-  natural: ['#8B5E3C', '#C49A6C', '#E6D2B5', '#3B2F2F'],
-  editorial: ['#C2410C', '#EA580C', '#FDE68A', '#292524'],
-  pastel: ['#F9A8D4', '#A5B4FC', '#FDE047', '#99F6E4'],
-  popart: ['#1842D6', '#E5258C', '#FF7B00', '#FFD200'],
-  wpap: ['#231B82', '#00B4D8', '#F72585', '#FFD60A'],
-  graphite: ['#18181B', '#52525B', '#A1A1AA', '#F4F4F5'],
+  natural: ['#3B2F2F', '#8B5E3C', '#D4A373', '#F2E8DC'],
+  facet: ['#1E1B5E', '#00C2E0', '#FF3D77', '#FFB830'],
+  wpap: ['#231B82', '#F72585', '#00D2B8', '#FFD60A'],
+  popart: ['#1842D6', '#E5258C', '#FF6B00', '#FFE01B'],
+  editorial: ['#22333B', '#B84A27', '#E09F5A', '#F5EDE0'],
+  pastel: ['#5E6B8C', '#F28F9B', '#84C9B8', '#F8DDA4'],
+  sunset: ['#241446', '#B51763', '#FF6B35', '#FFD166'],
+  graphite: ['#121318', '#4A4E5A', '#9EA4B3', '#F4F5F8'],
 };
 const BG_TONES: UnifyBgTone[] = ['exterior', 'white', 'paper', 'dark'];
 
@@ -1183,6 +1288,7 @@ export default function App() {
   const [scanlineOptions, setScanlineOptions] =
     useState<Required<ScanlineRefractionOptions>>(DEFAULT_SCANLINE_OPTIONS);
   const [scanlineAnimate, setScanlineAnimate] = useState<boolean>(false);
+  const [scanlineSubTab, setScanlineSubTab] = useState<'waves' | 'color'>('waves');
   const [echoOptions, setEchoOptions] = useState<typeof DEFAULT_ECHO_OPTIONS>(DEFAULT_ECHO_OPTIONS);
   const [fluidOptions, setFluidOptions] =
     useState<Required<GlassWarpOptions>>(DEFAULT_FLUID_OPTIONS);
@@ -1232,7 +1338,10 @@ export default function App() {
   const [brushMap, setBrushMap] = useState<Float32Array>(() => brushMapRef.current);
   const [bgMaskMap, setBgMaskMap] = useState<Float32Array>(() => bgMaskMapRef.current);
   const [brushVersion, setBrushVersion] = useState<number>(0);
-  const [undoStack, setUndoStack] = useState<{ brush: Float32Array; bgMask: Float32Array }[]>([]);
+  const [undoStack, setUndoStack] = useState<
+    { brush: Float32Array; bgMask: Float32Array; unifySampleRgb: RGB | null }[]
+  >([]);
+  const unifySampleRgbRef = useRef<RGB | null>(null);
 
   // Canvas inspection controls
   const [showOriginal, setShowOriginal] = useState<boolean>(false);
@@ -1307,7 +1416,11 @@ export default function App() {
   const pendingOilUndoRef = useRef<Float32Array | null>(null);
   const pendingFlutedUndoRef = useRef<Float32Array | null>(null);
   const pendingFluidUndoRef = useRef<Float32Array | null>(null);
-  const pendingPolyUndoRef = useRef<{ brush: Float32Array; bgMask: Float32Array } | null>(null);
+  const pendingPolyUndoRef = useRef<{
+    brush: Float32Array;
+    bgMask: Float32Array;
+    unifySampleRgb: RGB | null;
+  } | null>(null);
 
   const handleOilBrushStrokeStart = useCallback(() => {
     pendingOilUndoRef.current = new Float32Array(oilDetailMaskRef.current);
@@ -1718,6 +1831,7 @@ export default function App() {
       setFlutedMaskVersion((v) => v + 1);
       setFluidMaskVersion((v) => v + 1);
       setBgMaskMap(emptyBg);
+      unifySampleRgbRef.current = null;
       setParams((prev) => ({ ...prev, unifySampleRgb: null }));
       setUndoStack([]);
       setOilUndoStack([]);
@@ -1753,6 +1867,7 @@ export default function App() {
       setFlutedMaskVersion((v) => v + 1);
       setFluidMaskVersion((v) => v + 1);
       setBgMaskMap(blankBg);
+      unifySampleRgbRef.current = null;
       setParams((prev) => ({ ...prev, aspectRatio: 'original', unifySampleRgb: null }));
       setUndoStack([]);
       setOilUndoStack([]);
@@ -1864,20 +1979,44 @@ export default function App() {
     pendingPolyUndoRef.current = {
       brush: new Float32Array(brushMapRef.current),
       bgMask: new Float32Array(bgMaskMapRef.current),
+      unifySampleRgb: unifySampleRgbRef.current ? { ...unifySampleRgbRef.current } : null,
     };
   }, []);
 
   const handleBrushPaint = useCallback(
     (normX: number, normY: number, effectivePolarity: BrushPolarity) => {
-      if (brushTool === 'unifyBg' && effectivePolarity === 'add' && pixelsRef.current) {
-        const px = Math.max(0, Math.min(workWidth - 1, Math.floor(normX * workWidth)));
-        const py = Math.max(0, Math.min(workHeight - 1, Math.floor(normY * workHeight)));
-        const pIdx = (py * workWidth + px) * 4;
+      if (
+        brushTool === 'unifyBg' &&
+        effectivePolarity === 'add' &&
+        !unifySampleRgbRef.current &&
+        pixelsRef.current
+      ) {
+        const cxPx = Math.max(0, Math.min(workWidth - 1, Math.floor(normX * workWidth)));
+        const cyPx = Math.max(0, Math.min(workHeight - 1, Math.floor(normY * workHeight)));
         const p = pixelsRef.current;
-        const sampledRgb: RGB = { r: p[pIdx], g: p[pIdx + 1], b: p[pIdx + 2] };
-        setParams((prev) =>
-          prev.unifySampleRgb ? prev : { ...prev, unifySampleRgb: sampledRgb }
-        );
+        let sr = 0;
+        let sg = 0;
+        let sb = 0;
+        let cnt = 0;
+        for (let dy = -3; dy <= 3; dy++) {
+          const py = Math.max(0, Math.min(workHeight - 1, cyPx + dy));
+          const rowOff = py * workWidth;
+          for (let dx = -3; dx <= 3; dx++) {
+            const px = Math.max(0, Math.min(workWidth - 1, cxPx + dx));
+            const off = (rowOff + px) * 4;
+            sr += p[off];
+            sg += p[off + 1];
+            sb += p[off + 2];
+            cnt++;
+          }
+        }
+        const sampledRgb: RGB = {
+          r: Math.round(sr / Math.max(1, cnt)),
+          g: Math.round(sg / Math.max(1, cnt)),
+          b: Math.round(sb / Math.max(1, cnt)),
+        };
+        unifySampleRgbRef.current = sampledRgb;
+        setParams((prev) => ({ ...prev, unifySampleRgb: sampledRgb }));
       }
 
       const cx = normX * BRUSH_GRID_SIZE;
@@ -1892,11 +2031,6 @@ export default function App() {
 
       const bMap = brushMapRef.current;
       const bgMap = bgMaskMapRef.current;
-      const gridLab = gridLabRef.current;
-
-      const centerGx = Math.max(0, Math.min(BRUSH_GRID_SIZE - 1, Math.floor(cx)));
-      const centerGy = Math.max(0, Math.min(BRUSH_GRID_SIZE - 1, Math.floor(cy)));
-      const strokeCenterLab = gridLab ? gridLab[centerGy * BRUSH_GRID_SIZE + centerGx] : null;
 
       let modified = false;
 
@@ -1906,10 +2040,11 @@ export default function App() {
           const dy = y - cy;
           const d2 = dx * dx + dy * dy;
           if (d2 <= r2) {
-            const falloff = 1 - Math.sqrt(d2) / rad;
+            const distRatio = Math.sqrt(d2) / rad;
             const idx = y * BRUSH_GRID_SIZE + x;
 
             if (brushTool === 'detail') {
+              const falloff = 1 - distRatio;
               if (effectivePolarity === 'add') {
                 const nextVal = Math.min(1, Math.max(bMap[idx], 0) + falloff * 0.48);
                 if (nextVal !== bMap[idx]) {
@@ -1917,13 +2052,14 @@ export default function App() {
                   modified = true;
                 }
               } else {
-                const nextVal = Math.max(0, bMap[idx] - falloff * 0.55);
+                const nextVal = Math.max(0, bMap[idx] - falloff * 0.62);
                 if (nextVal !== bMap[idx]) {
                   bMap[idx] = nextVal;
                   modified = true;
                 }
               }
             } else if (brushTool === 'simplify') {
+              const falloff = 1 - distRatio;
               if (effectivePolarity === 'add') {
                 const nextVal = Math.max(-1, Math.min(bMap[idx], 0) - falloff * 0.48);
                 if (nextVal !== bMap[idx]) {
@@ -1931,30 +2067,24 @@ export default function App() {
                   modified = true;
                 }
               } else {
-                const nextVal = Math.min(0, bMap[idx] + falloff * 0.55);
+                const nextVal = Math.min(0, bMap[idx] + falloff * 0.62);
                 if (nextVal !== bMap[idx]) {
                   bMap[idx] = nextVal;
                   modified = true;
                 }
               }
             } else if (brushTool === 'unifyBg') {
+              const tEdge = distRatio <= 0.32 ? 0 : (distRatio - 0.32) / 0.68;
+              const falloff = 1 - tEdge * tEdge * (3 - 2 * tEdge);
               if (effectivePolarity === 'add') {
-                let colorAffinity = 1;
-                if (gridLab && strokeCenterLab && params.unifyBackground) {
-                  const cellLab = gridLab[idx];
-                  const distSq = labDistanceSq(cellLab, strokeCenterLab);
-                  colorAffinity = Math.max(0.28, Math.exp(-distSq / (46 * 46)));
-                }
-                const nextBg = Math.max(
-                  -1,
-                  Math.min(bgMap[idx], 0) - falloff * 0.65 * colorAffinity
-                );
+                const nextBg = Math.max(-1, Math.min(bgMap[idx], 0) - falloff * 0.8);
                 if (nextBg !== bgMap[idx]) {
                   bgMap[idx] = nextBg;
                   modified = true;
                 }
               } else {
-                const nextBg = Math.min(1, bgMap[idx] + falloff * 0.65);
+                // Strictly erase back to 0 (NEVER paint +1 phantom blue mask!)
+                const nextBg = Math.min(0, bgMap[idx] + falloff * 0.88);
                 if (nextBg !== bgMap[idx]) {
                   bgMap[idx] = nextBg;
                   modified = true;
@@ -1966,12 +2096,25 @@ export default function App() {
       }
 
       if (modified) {
+        if (brushTool === 'unifyBg' && effectivePolarity === 'subtract') {
+          let anyUnifyLeft = false;
+          for (let k = 0; k < bgMap.length; k++) {
+            if (bgMap[k] < -0.02) {
+              anyUnifyLeft = true;
+              break;
+            }
+          }
+          if (!anyUnifyLeft && unifySampleRgbRef.current) {
+            unifySampleRgbRef.current = null;
+            setParams((prev) => (prev.unifySampleRgb ? { ...prev, unifySampleRgb: null } : prev));
+          }
+        }
         setBrushMap(new Float32Array(bMap));
         setBgMaskMap(new Float32Array(bgMap));
         setBrushVersion((v) => v + 1);
       }
     },
-    [brushTool, brushPolarity, brushSize, workWidth, workHeight, params.unifyBackground]
+    [brushTool, brushSize, workWidth, workHeight]
   );
 
   const handleBrushStrokeEnd = useCallback(() => {
@@ -1987,8 +2130,10 @@ export default function App() {
     const last = undoStack[undoStack.length - 1];
     brushMapRef.current = new Float32Array(last.brush);
     bgMaskMapRef.current = new Float32Array(last.bgMask);
+    unifySampleRgbRef.current = last.unifySampleRgb ? { ...last.unifySampleRgb } : null;
     setBrushMap(new Float32Array(last.brush));
     setBgMaskMap(new Float32Array(last.bgMask));
+    setParams((prev) => ({ ...prev, unifySampleRgb: unifySampleRgbRef.current }));
     setUndoStack((prev) => prev.slice(0, -1));
     setBrushVersion((v) => v + 1);
   }, [undoStack]);
@@ -1997,12 +2142,14 @@ export default function App() {
     const snapshot = {
       brush: new Float32Array(brushMapRef.current),
       bgMask: new Float32Array(bgMaskMapRef.current),
+      unifySampleRgb: unifySampleRgbRef.current ? { ...unifySampleRgbRef.current } : null,
     };
     setUndoStack((prev) => [...prev.slice(-14), snapshot]);
     const emptyBrush = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
     const emptyBg = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
     brushMapRef.current = emptyBrush;
     bgMaskMapRef.current = emptyBg;
+    unifySampleRgbRef.current = null;
     setBrushMap(emptyBrush);
     setBgMaskMap(emptyBg);
     setParams((prev) => ({ ...prev, unifySampleRgb: null }));
@@ -3858,6 +4005,200 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Non-destructive Screen Switch: Ondas 3D | Tratamiento Color */}
+              <div className="grid grid-cols-2 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+                <button
+                  type="button"
+                  onClick={() => setScanlineSubTab('waves')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    scanlineSubTab === 'waves'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {scanText.subTabWaves}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScanlineSubTab('color')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    scanlineSubTab === 'color'
+                      ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {scanText.subTabColor}
+                </button>
+              </div>
+
+              {scanlineSubTab === 'color' ? (
+                <div className="space-y-3">
+                  {/* 6 Spectral Color Treatment Palettes */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[#9aa2b8]">{scanText.paletteLabel}</span>
+                      {(scanlineOptions.colorPalette !== 'iridescent' ||
+                        scanlineOptions.hueShift !== 0 ||
+                        scanlineOptions.colorSaturation !== 1 ||
+                        scanlineOptions.colorContrast !== 1) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleScanlineOptionsChange({
+                              colorPalette: 'iridescent',
+                              hueShift: 0,
+                              colorSaturation: 1,
+                              colorContrast: 1,
+                            })
+                          }
+                          className="px-2 py-0.5 rounded bg-[#141822] border border-[#2b334b] text-[9.5px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                        >
+                          {scanText.colorReset}
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {SCANLINE_PALETTE_ORDER.map((palId) => {
+                        const active = scanlineOptions.colorPalette === palId;
+                        const swatches = SCANLINE_PALETTE_SWATCHES[palId];
+                        return (
+                          <button
+                            key={palId}
+                            type="button"
+                            onClick={() => handleScanlineOptionsChange({ colorPalette: palId })}
+                            className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                              active
+                                ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                                : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1 mb-1">
+                              {swatches.map((hex, idx) => (
+                                <span
+                                  key={idx}
+                                  className="w-3 h-3 rounded-full border border-white/20"
+                                  style={{ backgroundColor: hex }}
+                                />
+                              ))}
+                            </div>
+                            <div className="text-[10.5px] font-semibold truncate">
+                              {scanText.palettes[palId]}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Original Photo Color Mix */}
+                  <div className="pt-1 border-t border-[#2b334b]">
+                    <div className="flex justify-between text-[10.5px] mb-1">
+                      <span className="text-white font-semibold">{scanText.colorMix}</span>
+                      <span className="font-mono-num text-[#1fd88a] font-semibold">
+                        {Math.round(scanlineOptions.colorMix * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={scanlineOptions.colorMix}
+                      onChange={(e) =>
+                        handleScanlineOptionsChange({ colorMix: Number(e.target.value) })
+                      }
+                      className="loly-slider loly-slider-green"
+                    />
+                  </div>
+
+                  {/* Spectral Hue Rotation */}
+                  <div>
+                    <div className="flex justify-between text-[10.5px] mb-1">
+                      <span className="text-[#9aa2b8]">{scanText.hueShift}</span>
+                      <span className="font-mono-num text-[#f59f33] font-semibold">
+                        {scanlineOptions.hueShift > 0
+                          ? `+${scanlineOptions.hueShift}°`
+                          : `${scanlineOptions.hueShift}°`}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-180}
+                      max={180}
+                      step={2}
+                      value={scanlineOptions.hueShift}
+                      onChange={(e) =>
+                        handleScanlineOptionsChange({ hueShift: Number(e.target.value) })
+                      }
+                      className="loly-slider loly-slider-gold"
+                    />
+                  </div>
+
+                  {/* Spectral Saturation & Luma Contrast */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <div className="flex justify-between text-[10.5px] mb-1">
+                        <span className="text-[#9aa2b8]">{scanText.colorSaturation}</span>
+                        <span className="font-mono-num text-white">
+                          {Math.round(scanlineOptions.colorSaturation * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={2}
+                        step={0.05}
+                        value={scanlineOptions.colorSaturation}
+                        onChange={(e) =>
+                          handleScanlineOptionsChange({ colorSaturation: Number(e.target.value) })
+                        }
+                        className="loly-slider"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-[10.5px] mb-1">
+                        <span className="text-[#9aa2b8]">{scanText.colorContrast}</span>
+                        <span className="font-mono-num text-white">
+                          {Math.round(scanlineOptions.colorContrast * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={1.6}
+                        step={0.02}
+                        value={scanlineOptions.colorContrast}
+                        onChange={(e) =>
+                          handleScanlineOptionsChange({ colorContrast: Number(e.target.value) })
+                        }
+                        className="loly-slider"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Base Background */}
+                  <div className="pt-1.5 border-t border-[#2b334b] flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] text-[#9aa2b8]">{scanText.bgColor}</span>
+                    <div className="flex items-center gap-1.5">
+                      {SCANLINE_BG_PRESETS.map((bg) => (
+                        <button
+                          key={bg.color}
+                          type="button"
+                          onClick={() => handleScanlineOptionsChange({ bgColor: bg.color })}
+                          title={bg.labels[locale]}
+                          className={`w-5 h-5 rounded-full border cursor-pointer ${
+                            scanlineOptions.bgColor === bg.color
+                              ? 'ring-2 ring-[#5fa4f9] border-white'
+                              : 'border-[#2b334b]'
+                          }`}
+                          style={{ backgroundColor: bg.color }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
               {/* Line Count + Aspect Ratio */}
               <div>
                 <div className="flex justify-between text-[11px] mb-1">
@@ -4084,6 +4425,8 @@ export default function App() {
                   ))}
                 </div>
               </div>
+                </>
+              )}
             </div>
           )}
           {dockTab === 'adjust' && engineMode === 'dots' && (
@@ -4343,6 +4686,74 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Non-destructive Optical Bokeh Option (0% = untouched original dot mosaic) */}
+              <div className="pt-2 border-t border-[#2b334b] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-semibold text-white">
+                    {dotText.bokehTitle}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleDotOptionsChange({
+                        bokehAmount: dotOptions.bokehAmount > 0.01 ? 0 : 0.62,
+                      })
+                    }
+                    className={`px-2.5 py-1 rounded-md border text-[10px] font-semibold cursor-pointer ${
+                      dotOptions.bokehAmount > 0.01
+                        ? 'bg-[#5a3c14] border-[#f59f33] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                    }`}
+                  >
+                    {dotOptions.bokehAmount > 0.01
+                      ? dotText.bokehToggleOn
+                      : dotText.bokehToggleOff}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <div className="flex justify-between text-[10.5px] mb-1">
+                      <span className="text-[#9aa2b8]">{dotText.bokehAmount}</span>
+                      <span className="font-mono-num text-[#f59f33] font-semibold">
+                        {Math.round(dotOptions.bokehAmount * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={dotOptions.bokehAmount}
+                      onChange={(e) =>
+                        handleDotOptionsChange({ bokehAmount: Number(e.target.value) })
+                      }
+                      className="loly-slider loly-slider-gold"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[10.5px] mb-1">
+                      <span className="text-[#9aa2b8]">{dotText.bokehSize}</span>
+                      <span className="font-mono-num text-white">
+                        {dotOptions.bokehSize.toFixed(2)}×
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.7}
+                      max={2.4}
+                      step={0.05}
+                      value={dotOptions.bokehSize}
+                      disabled={dotOptions.bokehAmount <= 0.01}
+                      onChange={(e) =>
+                        handleDotOptionsChange({ bokehSize: Number(e.target.value) })
+                      }
+                      className="loly-slider disabled:opacity-40"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Background Color & Optional External Mask */}
               <div className="pt-1 border-t border-[#2b334b] space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -4554,8 +4965,8 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Color Palettes & Glaze Transparency */}
-              <div className="pt-2 border-t border-[#2b334b] space-y-2">
+              {/* 8 Signature Color Palettes + 3D Facet Relief, Vibrance & Contrast */}
+              <div className="pt-2 border-t border-[#2b334b] space-y-2.5">
                 <span className="text-[11px] text-[#9aa2b8] block">{s.paletteLabel}</span>
                 <div className="grid grid-cols-2 gap-1.5">
                   {PALETTE_ORDER.map((palId) => {
@@ -4590,11 +5001,11 @@ export default function App() {
                 </div>
 
                 {params.palette !== 'natural' && (
-                  <div className="pt-1.5 space-y-1">
+                  <div className="pt-1 space-y-1">
                     <div className="flex justify-between text-[11px]">
                       <span className="text-white font-semibold">{s.paletteOpacityLabel}</span>
                       <span className="font-mono-num font-semibold text-[#1fd88a]">
-                        {params.paletteOpacity ?? 72}%
+                        {params.paletteOpacity ?? 84}%
                       </span>
                     </div>
                     <input
@@ -4602,18 +5013,77 @@ export default function App() {
                       min={0}
                       max={100}
                       step={2}
-                      value={params.paletteOpacity ?? 72}
+                      value={params.paletteOpacity ?? 84}
                       onChange={(e) =>
                         handleParamsChange({ paletteOpacity: Number(e.target.value) })
                       }
                       className="loly-slider loly-slider-green"
                     />
-                    <div className="flex justify-between text-[10px] text-[#9aa2b8]">
-                      <span>{s.paletteOpacityLow}</span>
-                      <span>{s.paletteOpacityHigh}</span>
-                    </div>
                   </div>
                 )}
+
+                {/* 3D Crystal/Origami Facet Relief */}
+                <div className="pt-1">
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-white font-semibold">{s.facetReliefLabel}</span>
+                    <span className="font-mono-num font-semibold text-[#f59f33]">
+                      {params.facetRelief ?? 38}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={2}
+                    value={params.facetRelief ?? 38}
+                    onChange={(e) =>
+                      handleParamsChange({ facetRelief: Number(e.target.value) })
+                    }
+                    className="loly-slider loly-slider-gold"
+                  />
+                </div>
+
+                {/* Perceptual Color Vibrance & Sculptural Contrast */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <div className="flex justify-between text-[10.5px] mb-1">
+                      <span className="text-[#9aa2b8]">{s.vibranceLabel}</span>
+                      <span className="font-mono-num text-white">
+                        {params.colorVibrance ?? 58}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={2}
+                      value={params.colorVibrance ?? 58}
+                      onChange={(e) =>
+                        handleParamsChange({ colorVibrance: Number(e.target.value) })
+                      }
+                      className="loly-slider"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[10.5px] mb-1">
+                      <span className="text-[#9aa2b8]">{s.tonalContrastLabel}</span>
+                      <span className="font-mono-num text-white">
+                        {params.tonalContrast ?? 52}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={2}
+                      value={params.tonalContrast ?? 52}
+                      onChange={(e) =>
+                        handleParamsChange({ tonalContrast: Number(e.target.value) })
+                      }
+                      className="loly-slider"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -4641,7 +5111,13 @@ export default function App() {
               canClear={hasBrushStrokes}
               clearLabel={s.clearStrokes}
               onClear={handleClearBrush}
-              hint={s.brushTipBanner}
+              hint={
+                brushTool === 'unifyBg'
+                  ? s.bgHint
+                  : brushTool === 'simplify'
+                    ? s.brushSimplifyTip
+                    : s.brushTipBanner
+              }
               topSlot={
                 <div className="grid grid-cols-3 gap-1">
                   {(
@@ -4698,47 +5174,11 @@ export default function App() {
                     </div>
                   )}
 
-                  {(brushTool === 'unifyBg' || unifyBgActive) && (
-                    <div className="pt-2 border-t border-[#2b334b] space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10.5px] text-[#9aa2b8]">{s.bgAutoToggle}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleParamsChange({ unifyBackground: !params.unifyBackground })
-                          }
-                          className={`px-2.5 py-1 rounded-md border text-[10px] font-semibold cursor-pointer ${
-                            params.unifyBackground
-                              ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                              : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
-                          }`}
-                        >
-                          {params.unifyBackground ? 'ON' : 'OFF'}
-                        </button>
-                      </div>
-
-                      {params.unifyBackground && (
-                        <div>
-                          <div className="flex justify-between text-[10.5px] mb-1">
-                            <span className="text-[#9aa2b8]">{s.bgToleranceLabel}</span>
-                            <span className="font-mono-num text-white">{params.bgTolerance}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min={10}
-                            max={88}
-                            value={params.bgTolerance}
-                            onChange={(e) =>
-                              handleParamsChange({ bgTolerance: Number(e.target.value) })
-                            }
-                            className="loly-slider"
-                          />
-                        </div>
-                      )}
-
+                  {(brushTool === 'unifyBg' || hasManualBgUnify) && (
+                    <div className="pt-2 border-t border-[#2b334b] space-y-2.5">
                       <div>
                         <div className="flex justify-between text-[11px] mb-1">
-                          <span className="text-[#9aa2b8]">{s.unifyStrengthLabel}</span>
+                          <span className="text-white font-semibold">{s.unifyStrengthLabel}</span>
                           <span className="font-mono-num font-semibold text-[#f59f33]">
                             {params.unifyStrength}%
                           </span>
@@ -4747,31 +5187,64 @@ export default function App() {
                           type="range"
                           min={0}
                           max={100}
+                          step={2}
                           value={params.unifyStrength}
                           onChange={(e) =>
                             handleParamsChange({ unifyStrength: Number(e.target.value) })
                           }
                           className="loly-slider loly-slider-gold"
                         />
+                        <div className="flex justify-between text-[9.5px] text-[#9aa2b8] mt-0.5">
+                          <span>{s.unifyStrengthLow}</span>
+                          <span>{s.unifyStrengthHigh}</span>
+                        </div>
                       </div>
 
                       <div className="space-y-1">
                         <span className="text-[10.5px] text-[#9aa2b8] block">{s.bgFillLabel}</span>
-                        <div className="grid grid-cols-4 gap-1">
-                          {BG_TONES.map((tone) => (
-                            <button
-                              key={tone}
-                              type="button"
-                              onClick={() => handleParamsChange({ unifyBgTone: tone })}
-                              className={`py-1.5 px-1 rounded-md text-[10px] font-semibold border truncate cursor-pointer ${
-                                params.unifyBgTone === tone
-                                  ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                                  : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
-                              }`}
-                            >
-                              {t.unifyTones[tone]}
-                            </button>
-                          ))}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+                          {BG_TONES.map((tone) => {
+                            const active = params.unifyBgTone === tone;
+                            const swatchHex =
+                              tone === 'white'
+                                ? '#FAFAFA'
+                                : tone === 'paper'
+                                  ? '#F0EBE1'
+                                  : tone === 'dark'
+                                    ? '#1A1C22'
+                                    : params.unifySampleRgb
+                                      ? rgbToHex(
+                                          params.unifySampleRgb.r,
+                                          params.unifySampleRgb.g,
+                                          params.unifySampleRgb.b
+                                        )
+                                      : '#8A94A8';
+                            return (
+                              <button
+                                key={tone}
+                                type="button"
+                                onClick={() => {
+                                  if (tone === 'exterior' && active && unifySampleRgbRef.current) {
+                                    unifySampleRgbRef.current = null;
+                                    handleParamsChange({ unifyBgTone: tone, unifySampleRgb: null });
+                                  } else {
+                                    handleParamsChange({ unifyBgTone: tone });
+                                  }
+                                }}
+                                className={`py-1.5 px-1.5 rounded-md text-[10px] font-semibold border flex items-center justify-center gap-1.5 truncate cursor-pointer ${
+                                  active
+                                    ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                                    : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                                }`}
+                              >
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full border border-white/30 shrink-0"
+                                  style={{ backgroundColor: swatchHex }}
+                                />
+                                <span className="truncate">{t.unifyTones[tone]}</span>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>

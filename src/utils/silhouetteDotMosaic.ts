@@ -23,6 +23,10 @@ export interface SilhouetteDotMosaicOptions {
   silhouetteMode?: SilhouetteMode;
   /** Color de fondo entre los círculos */
   bgColor?: string;
+  /** Intensidad opcional de brillos y matices ópticos Bokeh (0 = desactivado intacto, 0..1) */
+  bokehAmount?: number;
+  /** Escala de los halos ópticos Bokeh respecto a la celda (0.7 - 2.4, defecto: 1.35) */
+  bokehSize?: number;
   /** Máscara externa opcional (blanco/opaco = sujeto, negro/transparente = fondo) para fondos complejos */
   externalMask?: HTMLCanvasElement | HTMLImageElement | null;
 }
@@ -101,6 +105,8 @@ export function renderSilhouetteDotMosaic(
     edgeSharpness = 0.45,
     silhouetteMode = 'preserve',
     bgColor = '#000000',
+    bokehAmount = 0,
+    bokehSize = 1.35,
     externalMask = null,
   } = options;
 
@@ -339,5 +345,143 @@ export function renderSilhouetteDotMosaic(
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
     }
+  }
+
+  // 5. Efecto Óptico Bokeh (100% aditivo y opcional: 0% = salida original intacta al píxel)
+  if (bokehAmount > 0.005) {
+    const bAmt = clamp01(bokehAmount);
+    const bScale = Math.max(0.6, Math.min(2.6, bokehSize));
+    const cellHash = (r: number, c: number, salt: number): number => {
+      let h = Math.imul(r * 131 + c * 313 + salt * 977 + 17, 0x9e3779b1) >>> 0;
+      h ^= h >>> 16;
+      h = Math.imul(h, 0x85ebca6b) >>> 0;
+      h ^= h >>> 13;
+      return (h >>> 0) / 4294967296;
+    };
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < safeCols; col++) {
+        let fgSum = 0;
+        let sumR = 0;
+        let sumG = 0;
+        let sumB = 0;
+        let maxLum = 0;
+        for (let sy = 0; sy < SUB; sy++) {
+          for (let sx = 0; sx < SUB; sx++) {
+            const p = (row * SUB + sy) * subW + (col * SUB + sx);
+            const i = p * 4;
+            const pr = data[i] / 255;
+            const pg = data[i + 1] / 255;
+            const pb = data[i + 2] / 255;
+            fgSum += subFg[p];
+            sumR += pr;
+            sumG += pg;
+            sumB += pb;
+            const pl = 0.299 * pr + 0.587 * pg + 0.114 * pb;
+            if (pl > maxLum) maxLum = pl;
+          }
+        }
+
+        const invSub = 1 / (SUB * SUB);
+        const cov = fgSum * invSub;
+        const sil = smoothstep(0.32, 0.62, cov);
+        if (silhouetteMode === 'cutout' && sil < 0.22) continue;
+
+        let cr = sumR * invSub;
+        let cg = sumG * invSub;
+        let cb = sumB * invSub;
+        const avgLum = 0.299 * cr + 0.587 * cg + 0.114 * cb;
+
+        const chroma = Math.max(cr, cg, cb) - Math.min(cr, cg, cb);
+        const isInteriorSubject = sil > 0.68;
+
+        // Dentro del retrato mantenemos nítida la cara/mirada y solo emitimos micro-brillos selectivos;
+        // en contornos y fondo desplegamos halos Bokeh definidos con matices prismáticos sin velar a blanco.
+        const emitProb = isInteriorSubject
+          ? (maxLum > 0.62 ? 0.055 + chroma * 0.1 : 0.015)
+          : 0.11 + maxLum * 0.14 + chroma * 0.12;
+        if (cellHash(row, col, 1) > emitProb) continue;
+
+        // Matices cromáticos ricos de óptica luminosa (ámbar dorado, rosa coral, cian zafiro)
+        const nuancePick = cellHash(row, col, 2);
+        let tintR = 1.0;
+        let tintG = 0.94;
+        let tintB = 0.78;
+        if (nuancePick < 0.34) {
+          // Matiz ámbar-dorado cálido
+          tintR = 1.18;
+          tintG = 0.96;
+          tintB = 0.68;
+        } else if (nuancePick < 0.67) {
+          // Matiz rosa-coral / magenta suave
+          tintR = 1.16;
+          tintG = 0.82;
+          tintB = 1.06;
+        } else {
+          // Matiz aguamarina / cian cristalino
+          tintR = 0.78;
+          tintG = 1.1;
+          tintB = 1.2;
+        }
+
+        const boostedR = avgLum + (cr - avgLum) * Math.max(1.35, saturation * 1.25);
+        const boostedG = avgLum + (cg - avgLum) * Math.max(1.35, saturation * 1.25);
+        const boostedB = avgLum + (cb - avgLum) * Math.max(1.35, saturation * 1.25);
+
+        cr = clamp01(boostedR * 0.58 * tintR + 0.34 * (tintR * 0.82));
+        cg = clamp01(boostedG * 0.58 * tintG + 0.34 * (tintG * 0.82));
+        cb = clamp01(boostedB * 0.58 * tintB + 0.34 * (tintB * 0.82));
+
+        const jx = (cellHash(row, col, 3) - 0.5) * 0.92;
+        const jy = (cellHash(row, col, 4) - 0.5) * 0.92;
+        const bx = (col + 0.5 + jx) * cellSize;
+        const by = (row + 0.5 + jy) * cellSize;
+
+        const depthExpand = isInteriorSubject ? 0.82 : 1.05 + (1 - sil) * 0.55;
+        const sizeRoll = Math.pow(cellHash(row, col, 5), 1.35);
+        const orbRad = Math.max(3, cellSize * bScale * (0.85 + sizeRoll * 1.55) * depthExpand);
+
+        const subjectAtten = isInteriorSubject ? 0.55 : 0.95;
+        const energy = clamp01((0.36 + maxLum * 0.48 + chroma * 0.24) * bAmt * subjectAtten);
+        if (energy < 0.03) continue;
+
+        const R = Math.round(cr * 255);
+        const G = Math.round(cg * 255);
+        const B = Math.round(cb * 255);
+        const rimR = Math.min(255, R + 34);
+        const rimG = Math.min(255, G + 30);
+        const rimB = Math.min(255, B + 34);
+
+        // Disco Bokeh de lente real: interior ultra-translúcido (no lava la foto) + anillo exterior nítido
+        const grad = ctx.createRadialGradient(bx, by, orbRad * 0.08, bx, by, orbRad);
+        grad.addColorStop(0, `rgba(${R},${G},${B},${(energy * 0.1).toFixed(3)})`);
+        grad.addColorStop(0.72, `rgba(${R},${G},${B},${(energy * 0.08).toFixed(3)})`);
+        grad.addColorStop(0.89, `rgba(${rimR},${rimG},${rimB},${(energy * 0.54).toFixed(3)})`);
+        grad.addColorStop(0.96, `rgba(${rimR},${rimG},${rimB},${(energy * 0.24).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${rimR},${rimG},${rimB},0)`);
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(bx, by, orbRad, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Brillo joya puntual en reflejos altos
+        if (maxLum > 0.64 && cellHash(row, col, 6) < 0.45) {
+          const glintR = Math.max(1.5, orbRad * 0.22);
+          const glintGrad = ctx.createRadialGradient(bx, by, 0, bx, by, glintR);
+          glintGrad.addColorStop(0, `rgba(255,250,235,${(energy * 0.62).toFixed(3)})`);
+          glintGrad.addColorStop(1, 'rgba(255,250,235,0)');
+          ctx.fillStyle = glintGrad;
+          ctx.beginPath();
+          ctx.arc(bx, by, glintR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    ctx.restore();
   }
 }
