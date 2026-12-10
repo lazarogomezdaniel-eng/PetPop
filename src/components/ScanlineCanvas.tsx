@@ -150,13 +150,13 @@ export const ScanlineCanvas: React.FC<ScanlineCanvasProps> = ({
       onPointerUp={() => setDraggingSplit(false)}
       onPointerCancel={() => setDraggingSplit(false)}
       style={{ touchAction: 'none' }}
-      className={`relative inline-flex items-center justify-center max-w-full max-h-[50dvh] lg:max-h-[80dvh] mx-auto rounded-lg overflow-hidden bg-[#07080c] border shadow-2xl ${
+      className={`relative inline-flex items-center justify-center max-w-full studio-canvas-fit mx-auto rounded-lg overflow-hidden bg-[#07080c] border shadow-2xl ${
         dragOver ? 'border-[#5fa4f9] ring-2 ring-[#5fa4f9]/40' : 'border-[#2b334b]'
       }`}
     >
       <canvas
         ref={canvasRef}
-        className="max-w-full max-h-[50dvh] lg:max-h-[80dvh] w-auto h-auto block"
+        className="max-w-full studio-canvas-fit w-auto h-auto block"
       />
       {dragOver && (
         <div className="absolute inset-0 bg-[#0b0d13]/80 flex items-center justify-center text-xs font-semibold text-[#5fa4f9]">

@@ -41,6 +41,48 @@ body,
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Dynamic unclipped canvas stage height across Phones, Portrait Tablets, Landscape Tablets & Desktop */
+.studio-dock-normal {
+  --stage-canvas-max-h: calc(100dvh - 39dvh - 126px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+.studio-dock-brush {
+  --stage-canvas-max-h: calc(100dvh - 36dvh - 126px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+.studio-dock-expanded {
+  --stage-canvas-max-h: calc(100dvh - 58dvh - 122px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .studio-dock-normal {
+    --stage-canvas-max-h: calc(100dvh - 36dvh - 134px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+  .studio-dock-brush {
+    --stage-canvas-max-h: calc(100dvh - 33dvh - 134px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .studio-dock-normal,
+  .studio-dock-brush,
+  .studio-dock-expanded {
+    --stage-canvas-max-h: calc(100dvh - 142px);
+  }
+}
+
+@media (min-width: 1280px) {
+  .studio-dock-normal,
+  .studio-dock-brush,
+  .studio-dock-expanded {
+    --stage-canvas-max-h: calc(100dvh - 104px);
+  }
+}
+
+.studio-canvas-fit {
+  max-height: max(145px, var(--stage-canvas-max-h, 46dvh));
+}
+
 .font-mono-num {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
@@ -50,19 +92,20 @@ input[type='range'].loly-slider {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 5px;
+  height: 6px;
+  margin: 4px 0;
   background: #2b334d;
   border-radius: 999px;
   outline: none;
   cursor: pointer;
-  touch-action: pan-x;
+  touch-action: manipulation;
 }
 
 input[type='range'].loly-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
   background: #5fa4f9;
   border: 2px solid #0b0d13;
@@ -78,10 +121,11 @@ input[type='range'].loly-slider-green::-webkit-slider-thumb {
   background: #1fd88a;
 }
 
-/* Touch ergonomics for phones and tablets */
+/* Touch ergonomics for phones and tablets (44px-friendly thumb & smooth drag) */
 @media (pointer: coarse) {
   input[type='range'].loly-slider {
     height: 7px;
+    margin: 6px 0;
   }
 
   input[type='range'].loly-slider::-webkit-slider-thumb {

@@ -179,6 +179,8 @@ const DEFAULT_DOT_OPTIONS: Required<Omit<SilhouetteDotMosaicOptions, 'externalMa
   edgeSharpness: 0.45,
   silhouetteMode: 'preserve',
   bgColor: '#000000',
+  dotBokehAmount: 0,
+  dotBokehGlow: 0.72,
   bokehAmount: 0,
   bokehSize: 1.35,
   externalMask: null,
@@ -966,6 +968,11 @@ const DOT_LABELS: Record<
     threshold: string;
     bgDim: string;
     sharpness: string;
+    dotBokehTitle: string;
+    dotBokehToggleOn: string;
+    dotBokehToggleOff: string;
+    dotBokehAmount: string;
+    dotBokehGlow: string;
     bokehTitle: string;
     bokehToggleOn: string;
     bokehToggleOff: string;
@@ -999,11 +1006,16 @@ const DOT_LABELS: Record<
     threshold: 'Umbral de silueta',
     bgDim: 'Atenuación fondo',
     sharpness: 'Nitidez de contornos',
-    bokehTitle: 'Óptica Bokeh (brillos y matices)',
-    bokehToggleOn: 'Bokeh ON',
-    bokehToggleOff: 'Activar Bokeh',
-    bokehAmount: 'Brillos y matices Bokeh',
-    bokehSize: 'Diámetro halos Bokeh',
+    dotBokehTitle: 'Bokeh en los puntos (luces difuminadas)',
+    dotBokehToggleOn: 'Puntos Bokeh ON',
+    dotBokehToggleOff: 'Activar en puntos',
+    dotBokehAmount: 'Difusión del punto',
+    dotBokehGlow: 'Brillo de luces',
+    bokehTitle: 'Halos Bokeh extra (ambiente)',
+    bokehToggleOn: 'Halos ON',
+    bokehToggleOff: 'Activar Halos',
+    bokehAmount: 'Brillos y matices Halos',
+    bokehSize: 'Diámetro halos',
     bgColor: 'Fondo entre puntos',
     maskLabel: 'Máscara externa opcional',
     maskUpload: 'Cargar máscara',
@@ -1031,11 +1043,16 @@ const DOT_LABELS: Record<
     threshold: 'Silhouette threshold',
     bgDim: 'Background dim',
     sharpness: 'Edge sharpness',
-    bokehTitle: 'Optical Bokeh (glints & nuances)',
-    bokehToggleOn: 'Bokeh ON',
-    bokehToggleOff: 'Enable Bokeh',
-    bokehAmount: 'Bokeh glints & tint',
-    bokehSize: 'Bokeh halo size',
+    dotBokehTitle: 'Dot Bokeh (diffused glowing dots)',
+    dotBokehToggleOn: 'Dot Bokeh ON',
+    dotBokehToggleOff: 'Enable on dots',
+    dotBokehAmount: 'Dot diffusion',
+    dotBokehGlow: 'Light brilliance',
+    bokehTitle: 'Extra Bokeh Halos (ambient)',
+    bokehToggleOn: 'Halos ON',
+    bokehToggleOff: 'Enable Halos',
+    bokehAmount: 'Ambient halo glints',
+    bokehSize: 'Halo size',
     bgColor: 'Background color',
     maskLabel: 'Optional external mask',
     maskUpload: 'Load mask',
@@ -1063,11 +1080,16 @@ const DOT_LABELS: Record<
     threshold: 'Seuil silhouette',
     bgDim: 'Atténuation fond',
     sharpness: 'Netteté des contours',
-    bokehTitle: 'Optique Bokeh (éclats et nuances)',
-    bokehToggleOn: 'Bokeh ON',
-    bokehToggleOff: 'Activer Bokeh',
-    bokehAmount: 'Éclats et nuances Bokeh',
-    bokehSize: 'Diamètre halos Bokeh',
+    dotBokehTitle: 'Bokeh des points (lumières diffuses)',
+    dotBokehToggleOn: 'Points Bokeh ON',
+    dotBokehToggleOff: 'Activer sur points',
+    dotBokehAmount: 'Diffusion du point',
+    dotBokehGlow: 'Éclat des lumières',
+    bokehTitle: 'Halos Bokeh extra (ambiance)',
+    bokehToggleOn: 'Halos ON',
+    bokehToggleOff: 'Activer Halos',
+    bokehAmount: 'Éclats halos ambiance',
+    bokehSize: 'Diamètre halos',
     bgColor: 'Couleur de fond',
     maskLabel: 'Masque externe optionnel',
     maskUpload: 'Charger masque',
@@ -1218,6 +1240,21 @@ export default function App() {
           framesLabel: 'Frames',
           reset: 'Reset',
           units: { cols: 'cols', lines: 'lines', layers: 'layers', dist: 'Dist.', ribs: 'ribs' },
+          subTabs: {
+            polyGeo: 'Geometry',
+            polyColor: 'Color & 3D',
+            dotsMosaic: 'Mosaic',
+            dotsBokeh: 'Bokeh',
+            dotsColor: 'Color & BG',
+            echoLayers: 'Echo Layers',
+            echoLight: 'Light & BG',
+            fluidFlow: 'Waves & Drops',
+            fluidOptics: 'Optics & Light',
+            flutedRibs: 'Flutes',
+            flutedFinish: 'Finish & Light',
+            oilStrokes: 'Brushwork',
+            oilPalette: 'Palette & Mood',
+          },
         }
       : locale === 'fr'
         ? {
@@ -1240,6 +1277,21 @@ export default function App() {
             framesLabel: 'Cadres',
             reset: 'Réinitialiser',
             units: { cols: 'col.', lines: 'lignes', layers: 'couches', dist: 'Dist.', ribs: 'cannelures' },
+            subTabs: {
+              polyGeo: 'Géométrie',
+              polyColor: 'Couleur & 3D',
+              dotsMosaic: 'Mosaïque',
+              dotsBokeh: 'Bokeh',
+              dotsColor: 'Couleur & Fond',
+              echoLayers: 'Couches Écho',
+              echoLight: 'Lumière & Fond',
+              fluidFlow: 'Ondes & Gouttes',
+              fluidOptics: 'Optique & Lumière',
+              flutedRibs: 'Cannelures',
+              flutedFinish: 'Finition & Lumière',
+              oilStrokes: 'Touches',
+              oilPalette: 'Palette & Ambiance',
+            },
           }
         : {
             homeTitle: 'Inicio / Cambiar foto',
@@ -1261,6 +1313,21 @@ export default function App() {
             framesLabel: 'Marcos',
             reset: 'Restablecer',
             units: { cols: 'col.', lines: 'líneas', layers: 'capas', dist: 'Dist.', ribs: 'estrías' },
+            subTabs: {
+              polyGeo: 'Geometría',
+              polyColor: 'Color y 3D',
+              dotsMosaic: 'Mosaico',
+              dotsBokeh: 'Bokeh',
+              dotsColor: 'Color y Fondo',
+              echoLayers: 'Capas Eco',
+              echoLight: 'Luz y Fondo',
+              fluidFlow: 'Ondas y Gotas',
+              fluidOptics: 'Óptica y Luz',
+              flutedRibs: 'Estrías',
+              flutedFinish: 'Acabado y Luz',
+              oilStrokes: 'Pincelada',
+              oilPalette: 'Paleta y Luz',
+            },
           };
 
   // LolyLine-style Welcome Landing & Collapsible Dock state
@@ -1285,7 +1352,14 @@ export default function App() {
   const [scanlineOptions, setScanlineOptions] =
     useState<Required<ScanlineRefractionOptions>>(DEFAULT_SCANLINE_OPTIONS);
   const [scanlineAnimate, setScanlineAnimate] = useState<boolean>(false);
+  const [polySubTab, setPolySubTab] = useState<'geometry' | 'color'>('geometry');
+  const [dotsSubTab, setDotsSubTab] = useState<'mosaic' | 'bokeh' | 'color'>('mosaic');
   const [scanlineSubTab, setScanlineSubTab] = useState<'waves' | 'color'>('waves');
+  const [echoSubTab, setEchoSubTab] = useState<'layers' | 'light'>('layers');
+  const [fluidSubTab, setFluidSubTab] = useState<'flow' | 'optics'>('flow');
+  const [flutedSubTab, setFlutedSubTab] = useState<'ribs' | 'finish'>('ribs');
+  const [oilSubTab, setOilSubTab] = useState<'strokes' | 'palette'>('strokes');
+  const dockScrollRef = useRef<HTMLDivElement | null>(null);
   const [echoOptions, setEchoOptions] = useState<typeof DEFAULT_ECHO_OPTIONS>(DEFAULT_ECHO_OPTIONS);
   const [fluidOptions, setFluidOptions] =
     useState<Required<GlassWarpOptions>>(DEFAULT_FLUID_OPTIONS);
@@ -1364,6 +1438,22 @@ export default function App() {
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const maskInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (dockScrollRef.current) {
+      dockScrollRef.current.scrollTop = 0;
+    }
+  }, [
+    engineMode,
+    dockTab,
+    polySubTab,
+    dotsSubTab,
+    scanlineSubTab,
+    echoSubTab,
+    fluidSubTab,
+    flutedSubTab,
+    oilSubTab,
+  ]);
 
   const handleSelectEngineMode = useCallback(
     (nextEngine: EngineMode) => {
@@ -2215,7 +2305,15 @@ export default function App() {
   ]);
 
   return (
-    <div className="h-[100dvh] w-full flex flex-col lg:flex-row bg-[#0b0d13] text-[#f0f2f8] overflow-hidden select-none">
+    <div
+      className={`h-[100dvh] w-full flex flex-col lg:flex-row bg-[#0b0d13] text-[#f0f2f8] overflow-hidden select-none ${
+        dockExpanded
+          ? 'studio-dock-expanded'
+          : dockTab === 'brush'
+            ? 'studio-dock-brush'
+            : 'studio-dock-normal'
+      }`}
+    >
       {/* Hidden file inputs for Gallery and Camera */}
       <input
         ref={galleryInputRef}
@@ -2494,7 +2592,7 @@ export default function App() {
                     handleSelectEngineMode(mKey);
                     e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-[11.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-[11.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                     active
                       ? 'bg-[#1f3b60] text-white border border-[#5fa4f9] shadow-sm'
                       : 'bg-[#141822] text-[#9aa2b8] hover:text-white border border-[#2b334b]/70'
@@ -2508,7 +2606,7 @@ export default function App() {
         </header>
 
         {/* Interactive Canvas Stage */}
-        <div className="flex-1 min-h-0 flex flex-col items-center p-2 sm:p-4 overflow-y-auto relative">
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center px-2 py-1.5 sm:p-3 overflow-hidden relative">
           {ENGINE_HAS_BRUSH[engineMode] && !frameView && !showOriginal && !splitCompare && (
             <button
               type="button"
@@ -2691,7 +2789,7 @@ export default function App() {
             )}
 
             {/* Status line */}
-            <div className="w-full mt-2 flex items-center justify-between text-[11px] text-[#9aa2b8] px-1">
+            <div className="w-full mt-1.5 flex items-center justify-between text-[10.5px] sm:text-[11px] text-[#9aa2b8] px-1 truncate">
               <span>
                 {engineMode === 'dots'
                   ? `${imageLabel} · ${dotOptions.cols} ${uiText.units.cols} · ${dotText.modes[dotOptions.silhouetteMode].name}`
@@ -2731,12 +2829,12 @@ export default function App() {
       {/* UNIFIED PRO STUDIO DOCK (BOTTOM ON PHONE/TABLET PORTRAIT, SIDEBAR ON TABLET LANDSCAPE/DESKTOP) */}
       <aside
         id="studioDock"
-        className={`safe-bottom w-full lg:w-[385px] bg-[#141822] border-t lg:border-t-0 lg:border-l border-[#2b334b] flex flex-col shrink-0 z-30 transition-all duration-200 ${
+        className={`safe-bottom w-full lg:w-[360px] xl:w-[395px] bg-[#141822] border-t lg:border-t-0 lg:border-l border-[#2b334b] flex flex-col shrink-0 z-30 transition-all duration-200 ${
           dockExpanded
-            ? 'max-h-[70dvh]'
+            ? 'max-h-[58dvh]'
             : dockTab === 'brush'
-              ? 'max-h-[36dvh] md:max-h-[32dvh]'
-              : 'max-h-[42dvh] md:max-h-[38dvh]'
+              ? 'max-h-[36dvh] md:max-h-[33dvh]'
+              : 'max-h-[39dvh] md:max-h-[36dvh]'
         } lg:max-h-none lg:h-full`}
       >
         {/* Universal Dock Tab Bar: Adjust · [Brush] · Frames · Export */}
@@ -2798,7 +2896,7 @@ export default function App() {
         </div>
 
         {/* Scrollable Dock Content (centered max-w-2xl in tablet portrait for clean ergonomics) */}
-        <div className="flex-1 overflow-y-auto p-3">
+        <div ref={dockScrollRef} className="flex-1 overflow-y-auto p-2.5 sm:p-3">
           <div className="md:max-w-2xl md:mx-auto lg:max-w-none space-y-2.5">
           {dockTab === 'adjust' && engineMode === 'oil' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
@@ -2830,7 +2928,35 @@ export default function App() {
                 </div>
               </div>
 
-              {/* 4 Oil Palettes */}
+              {/* Sub-Tabs: Pincelada | Paleta y Luz */}
+              <div className="grid grid-cols-2 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+                <button
+                  type="button"
+                  onClick={() => setOilSubTab('strokes')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    oilSubTab === 'strokes'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.oilStrokes}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOilSubTab('palette')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    oilSubTab === 'palette'
+                      ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.oilPalette}
+                </button>
+              </div>
+
+              {oilSubTab === 'palette' ? (
+                <div className="space-y-3">
+                  {/* 4 Oil Palettes */}
               <div className="space-y-1.5">
                 <span className="text-[11px] text-[#9aa2b8] block">{oilText.paletteLabel}</span>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -2873,6 +2999,50 @@ export default function App() {
                 </div>
               </div>
 
+                  <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                    <div>
+                      <div className="flex justify-between text-[10.5px] mb-1">
+                        <span className="text-[#9aa2b8]">{oilText.fauvistMix}</span>
+                        <span className="font-mono-num text-white">
+                          {Math.round(oilConfig.fauvistMix * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.02}
+                        value={oilConfig.fauvistMix}
+                        disabled={oilConfig.palette === 'true-oil'}
+                        onChange={(e) =>
+                          handleOilConfigChange({ fauvistMix: Number(e.target.value) })
+                        }
+                        className="loly-slider disabled:opacity-40"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-[10.5px] mb-1">
+                        <span className="text-[#9aa2b8]">{oilText.backgroundMood}</span>
+                        <span className="font-mono-num text-white">
+                          {Math.round(oilConfig.backgroundMood * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.02}
+                        value={oilConfig.backgroundMood}
+                        onChange={(e) =>
+                          handleOilConfigChange({ backgroundMood: Number(e.target.value) })
+                        }
+                        className="loly-slider"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
               {/* Stroke Scale + Aspect Ratio */}
               <div>
                 <div className="flex justify-between text-[11px] mb-1">
@@ -2911,7 +3081,7 @@ export default function App() {
                 ))}
               </div>
 
-              {/* Impasto Relief & Palette Mix */}
+              {/* Impasto Relief & Canvas Weave */}
               <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
                 <div>
                   <div className="flex justify-between text-[10.5px] mb-1">
@@ -2934,9 +3104,9 @@ export default function App() {
                 </div>
                 <div>
                   <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{oilText.fauvistMix}</span>
+                    <span className="text-[#9aa2b8]">{oilText.canvasWeave}</span>
                     <span className="font-mono-num text-white">
-                      {Math.round(oilConfig.fauvistMix * 100)}%
+                      {Math.round(oilConfig.canvasWeave * 100)}%
                     </span>
                   </div>
                   <input
@@ -2944,18 +3114,17 @@ export default function App() {
                     min={0}
                     max={1}
                     step={0.02}
-                    value={oilConfig.fauvistMix}
-                    disabled={oilConfig.palette === 'true-oil'}
+                    value={oilConfig.canvasWeave}
                     onChange={(e) =>
-                      handleOilConfigChange({ fauvistMix: Number(e.target.value) })
+                      handleOilConfigChange({ canvasWeave: Number(e.target.value) })
                     }
-                    className="loly-slider disabled:opacity-40"
+                    className="loly-slider"
                   />
                 </div>
               </div>
 
               {/* Detail Precision & Contour Ink */}
-              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <div className="flex justify-between text-[10.5px] mb-1">
                     <span className="text-[#9aa2b8]">{oilText.detailPrecision}</span>
@@ -2995,48 +3164,8 @@ export default function App() {
                   />
                 </div>
               </div>
-
-              {/* Background Mood & Canvas Weave */}
-              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
-                <div>
-                  <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{oilText.backgroundMood}</span>
-                    <span className="font-mono-num text-white">
-                      {Math.round(oilConfig.backgroundMood * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.02}
-                    value={oilConfig.backgroundMood}
-                    onChange={(e) =>
-                      handleOilConfigChange({ backgroundMood: Number(e.target.value) })
-                    }
-                    className="loly-slider"
-                  />
                 </div>
-                <div>
-                  <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{oilText.canvasWeave}</span>
-                    <span className="font-mono-num text-white">
-                      {Math.round(oilConfig.canvasWeave * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.02}
-                    value={oilConfig.canvasWeave}
-                    onChange={(e) =>
-                      handleOilConfigChange({ canvasWeave: Number(e.target.value) })
-                    }
-                    className="loly-slider"
-                  />
-                </div>
-              </div>
+              )}
             </div>
           )}
 
@@ -3059,6 +3188,34 @@ export default function App() {
                 </button>
               </div>
 
+              {/* Sub-Tabs: Estrías | Acabado y Luz */}
+              <div className="grid grid-cols-2 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+                <button
+                  type="button"
+                  onClick={() => setFlutedSubTab('ribs')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    flutedSubTab === 'ribs'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.flutedRibs}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFlutedSubTab('finish')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    flutedSubTab === 'finish'
+                      ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.flutedFinish}
+                </button>
+              </div>
+
+              {flutedSubTab === 'ribs' ? (
+                <div className="space-y-2.5">
               {/* Quick Editorial Presets */}
               <div className="space-y-1.5">
                 <span className="text-[11px] text-[#9aa2b8] block">{flutedText.presetsLabel}</span>
@@ -3156,6 +3313,85 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Rib Count + Aspect Ratio */}
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-white font-semibold">{flutedText.ribCount}</span>
+                  <span className="font-mono-num font-semibold text-[#5fa4f9]">
+                    {flutedConfig.ribCount}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={4}
+                  max={48}
+                  step={1}
+                  value={flutedConfig.ribCount}
+                  onChange={(e) =>
+                    handleFlutedConfigChange({ ribCount: Number(e.target.value) })
+                  }
+                  className="loly-slider"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{flutedText.refractionShift}</span>
+                    <span className="font-mono-num text-white">
+                      {Math.round(flutedConfig.refractionShift)}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={90}
+                    step={1}
+                    value={flutedConfig.refractionShift}
+                    onChange={(e) =>
+                      handleFlutedConfigChange({ refractionShift: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10.5px] mb-1">
+                    <span className="text-[#9aa2b8]">{flutedText.ribAngle}</span>
+                    <span className="font-mono-num text-white">{flutedConfig.ribAngle}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-45}
+                    max={45}
+                    step={1}
+                    value={flutedConfig.ribAngle}
+                    onChange={(e) =>
+                      handleFlutedConfigChange({ ribAngle: Number(e.target.value) })
+                    }
+                    className="loly-slider"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                {ASPECT_OPTIONS.map((ar) => (
+                  <button
+                    key={ar}
+                    type="button"
+                    onClick={() => handleParamsChange({ aspectRatio: ar })}
+                    className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                      params.aspectRatio === ar
+                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                    }`}
+                  >
+                    {t.aspectRatios[ar]}
+                  </button>
+                ))}
+              </div>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
               {/* Color Grade Selector */}
               <div className="space-y-1.5">
                 <span className="text-[11px] text-[#9aa2b8] block">{flutedText.gradeLabel}</span>
@@ -3178,44 +3414,6 @@ export default function App() {
                     );
                   })}
                 </div>
-              </div>
-
-              {/* Rib Count + Aspect Ratio */}
-              <div>
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-white font-semibold">{flutedText.ribCount}</span>
-                  <span className="font-mono-num font-semibold text-[#5fa4f9]">
-                    {flutedConfig.ribCount}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={4}
-                  max={48}
-                  step={1}
-                  value={flutedConfig.ribCount}
-                  onChange={(e) =>
-                    handleFlutedConfigChange({ ribCount: Number(e.target.value) })
-                  }
-                  className="loly-slider"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1">
-                {ASPECT_OPTIONS.map((ar) => (
-                  <button
-                    key={ar}
-                    type="button"
-                    onClick={() => handleParamsChange({ aspectRatio: ar })}
-                    className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
-                      params.aspectRatio === ar
-                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
-                    }`}
-                  >
-                    {t.aspectRatios[ar]}
-                  </button>
-                ))}
               </div>
 
               {/* Streak Length & Glass Opacity */}
@@ -3258,48 +3456,8 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Refraction Shift & Rib Angle */}
-              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
-                <div>
-                  <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{flutedText.refractionShift}</span>
-                    <span className="font-mono-num text-white">
-                      {Math.round(flutedConfig.refractionShift)}px
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={90}
-                    step={1}
-                    value={flutedConfig.refractionShift}
-                    onChange={(e) =>
-                      handleFlutedConfigChange({ refractionShift: Number(e.target.value) })
-                    }
-                    className="loly-slider"
-                  />
-                </div>
-                <div>
-                  <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{flutedText.ribAngle}</span>
-                    <span className="font-mono-num text-white">{flutedConfig.ribAngle}°</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-45}
-                    max={45}
-                    step={1}
-                    value={flutedConfig.ribAngle}
-                    onChange={(e) =>
-                      handleFlutedConfigChange({ ribAngle: Number(e.target.value) })
-                    }
-                    className="loly-slider"
-                  />
-                </div>
-              </div>
-
               {/* Rib Shading & Focus Clear */}
-              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <div className="flex justify-between text-[10.5px] mb-1">
                     <span className="text-[#9aa2b8]">{flutedText.ribShading}</span>
@@ -3341,7 +3499,7 @@ export default function App() {
               </div>
 
               {/* Chromatic Shift & Film Grain */}
-              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <div className="flex justify-between text-[10.5px] mb-1">
                     <span className="text-[#9aa2b8]">{flutedText.chromaticShift}</span>
@@ -3391,6 +3549,8 @@ export default function App() {
                   </span>
                 </div>
               )}
+                </div>
+              )}
             </div>
           )}
 
@@ -3432,6 +3592,34 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Sub-Tabs: Ondas y Gotas | Óptica y Luz */}
+              <div className="grid grid-cols-2 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+                <button
+                  type="button"
+                  onClick={() => setFluidSubTab('flow')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    fluidSubTab === 'flow'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.fluidFlow}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFluidSubTab('optics')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    fluidSubTab === 'optics'
+                      ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.fluidOptics}
+                </button>
+              </div>
+
+              {fluidSubTab === 'flow' ? (
+                <div className="space-y-2.5">
               {/* Fluid Pattern Selector */}
               <div className="space-y-1.5">
                 <span className="text-[11px] text-[#9aa2b8] block">{fluidText.textureLabel}</span>
@@ -3537,6 +3725,54 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Multi-Drop Points */}
+              <div className="pt-1.5 border-t border-[#2b334b] flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10.5px] font-semibold text-white">
+                    {fluidText.dropsLabel}{' '}
+                    <span className="font-mono-num text-[#5fa4f9]">
+                      {fluidOptions.dropOrigins.length}/5
+                    </span>
+                  </div>
+                  <div className="text-[9.5px] text-[#9aa2b8] truncate">
+                    {fluidText.dropsHint}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const presets: FluidDropPoint[] = [
+                        { x: 0.28, y: 0.32 },
+                        { x: 0.72, y: 0.36 },
+                        { x: 0.34, y: 0.68 },
+                        { x: 0.68, y: 0.64 },
+                        { x: 0.5, y: 0.42 },
+                      ];
+                      const nextPreset =
+                        presets[(fluidOptions.dropOrigins.length - 1) % presets.length];
+                      handleAddFluidDrop(nextPreset);
+                    }}
+                    className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] hover:border-[#5fa4f9] text-[10px] font-semibold text-white cursor-pointer"
+                  >
+                    {fluidText.addDrop}
+                  </button>
+                  {fluidOptions.dropOrigins.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleFluidOptionsChange({ dropOrigins: DEFAULT_FLUID_DROPS })
+                      }
+                      className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                    >
+                      {fluidText.clearDrops}
+                    </button>
+                  )}
+                </div>
+              </div>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
               {/* Wave Flow & Inner Preservation */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
@@ -3621,7 +3857,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Global Effect Transparency */}
+              {/* Global Effect Transparency & Invert */}
               <div className="pt-1 border-t border-[#2b334b]">
                 <div className="flex justify-between text-[10.5px] mb-1">
                   <span className="text-[#9aa2b8]">{fluidText.transparency}</span>
@@ -3642,68 +3878,22 @@ export default function App() {
                 />
               </div>
 
-              {/* Multi-Drop Points & Invert Toggle */}
-              <div className="pt-2 border-t border-[#2b334b] space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-[10.5px] font-semibold text-white">
-                      {fluidText.dropsLabel}{' '}
-                      <span className="font-mono-num text-[#5fa4f9]">
-                        {fluidOptions.dropOrigins.length}/5
-                      </span>
-                    </div>
-                    <div className="text-[9.5px] text-[#9aa2b8] truncate">
-                      {fluidText.dropsHint}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const presets: FluidDropPoint[] = [
-                          { x: 0.28, y: 0.32 },
-                          { x: 0.72, y: 0.36 },
-                          { x: 0.34, y: 0.68 },
-                          { x: 0.68, y: 0.64 },
-                          { x: 0.5, y: 0.42 },
-                        ];
-                        const nextPreset =
-                          presets[(fluidOptions.dropOrigins.length - 1) % presets.length];
-                        handleAddFluidDrop(nextPreset);
-                      }}
-                      className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] hover:border-[#5fa4f9] text-[10px] font-semibold text-white cursor-pointer"
-                    >
-                      {fluidText.addDrop}
-                    </button>
-                    {fluidOptions.dropOrigins.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleFluidOptionsChange({ dropOrigins: DEFAULT_FLUID_DROPS })
-                        }
-                        className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
-                      >
-                        {fluidText.clearDrops}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] text-[#9aa2b8]">{fluidText.invert}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleFluidOptionsChange({ invert: !fluidOptions.invert })}
-                    className={`px-2.5 py-1 rounded-md border text-[10px] font-semibold cursor-pointer ${
-                      fluidOptions.invert
-                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
-                    }`}
-                  >
-                    {fluidOptions.invert ? 'ON' : 'OFF'}
-                  </button>
-                </div>
+              <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#2b334b]">
+                <span className="text-[10.5px] text-[#9aa2b8]">{fluidText.invert}</span>
+                <button
+                  type="button"
+                  onClick={() => handleFluidOptionsChange({ invert: !fluidOptions.invert })}
+                  className={`px-2.5 py-1 rounded-md border text-[10px] font-semibold cursor-pointer ${
+                    fluidOptions.invert
+                      ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                      : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
+                  }`}
+                >
+                  {fluidOptions.invert ? 'ON' : 'OFF'}
+                </button>
               </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -3727,6 +3917,34 @@ export default function App() {
                 </button>
               </div>
 
+              {/* Sub-Tabs: Capas Eco | Luz y Fondo */}
+              <div className="grid grid-cols-2 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+                <button
+                  type="button"
+                  onClick={() => setEchoSubTab('layers')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    echoSubTab === 'layers'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.echoLayers}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEchoSubTab('light')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    echoSubTab === 'light'
+                      ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.echoLight}
+                </button>
+              </div>
+
+              {echoSubTab === 'layers' ? (
+                <div className="space-y-2.5">
               {/* Layer Count + Aspect Ratio */}
               <div>
                 <div className="flex justify-between text-[11px] mb-1">
@@ -3865,6 +4083,9 @@ export default function App() {
                 </div>
               </div>
 
+                </div>
+              ) : (
+                <div className="space-y-2.5">
               {/* Shadow Depth & Photo Shading */}
               <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
                 <div>
@@ -4003,6 +4224,8 @@ export default function App() {
                   </div>
                 </div>
               </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -4486,360 +4709,480 @@ export default function App() {
                 </button>
               </div>
 
-              {/* 3 Silhouette Modes (preserve | emphasis | cutout) */}
-              <div className="space-y-1.5">
-                <span className="text-[11px] text-[#9aa2b8] block">{dotText.modeLabel}</span>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(['preserve', 'emphasis', 'cutout'] as SilhouetteMode[]).map((sm) => {
-                    const active = dotOptions.silhouetteMode === sm;
-                    return (
+              {/* 3 Crisp Touch Sub-Tabs: Mosaico | Bokeh | Color y Fondo */}
+              <div className="grid grid-cols-3 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+                <button
+                  type="button"
+                  onClick={() => setDotsSubTab('mosaic')}
+                  className={`py-1.5 px-2 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer truncate ${
+                    dotsSubTab === 'mosaic'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.dotsMosaic}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDotsSubTab('bokeh')}
+                  className={`py-1.5 px-2 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 truncate ${
+                    dotsSubTab === 'bokeh'
+                      ? 'bg-[#1e5236] text-white border border-[#1fd88a]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {(dotOptions.dotBokehAmount > 0.01 || dotOptions.bokehAmount > 0.01) && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#1fd88a] shrink-0" />
+                  )}
+                  <span className="truncate">{uiText.subTabs.dotsBokeh}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDotsSubTab('color')}
+                  className={`py-1.5 px-2 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer truncate ${
+                    dotsSubTab === 'color'
+                      ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.dotsColor}
+                </button>
+              </div>
+
+              {dotsSubTab === 'mosaic' ? (
+                <div className="space-y-2.5">
+                  {/* 3 Silhouette Modes (preserve | emphasis | cutout) */}
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] text-[#9aa2b8] block">{dotText.modeLabel}</span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(['preserve', 'emphasis', 'cutout'] as SilhouetteMode[]).map((sm) => {
+                        const active = dotOptions.silhouetteMode === sm;
+                        return (
+                          <button
+                            key={sm}
+                            type="button"
+                            onClick={() => handleDotOptionsChange({ silhouetteMode: sm })}
+                            className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                              active
+                                ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                                : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                            }`}
+                          >
+                            <div className="text-[11px] font-bold">{dotText.modes[sm].name}</div>
+                            <div className="text-[9.5px] opacity-80 leading-tight mt-0.5">
+                              {dotText.modes[sm].desc}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Columns */}
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-white font-semibold">{dotText.cols}</span>
+                      <span className="font-mono-num font-semibold text-[#5fa4f9]">
+                        {dotOptions.cols}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={20}
+                      max={80}
+                      step={1}
+                      value={dotOptions.cols}
+                      onChange={(e) => handleDotOptionsChange({ cols: Number(e.target.value) })}
+                      className="loly-slider"
+                    />
+                  </div>
+
+                  {/* Min / Max Radius */}
+                  <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                    <div>
+                      <div className="flex justify-between text-[10.5px] mb-1">
+                        <span className="text-[#9aa2b8]">{dotText.minRadius}</span>
+                        <span className="font-mono-num text-white">
+                          {dotOptions.minRadius.toFixed(2)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.2}
+                        max={0.5}
+                        step={0.01}
+                        value={dotOptions.minRadius}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          handleDotOptionsChange({
+                            minRadius: val,
+                            maxRadius: Math.max(val, dotOptions.maxRadius),
+                          });
+                        }}
+                        className="loly-slider"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-[10.5px] mb-1">
+                        <span className="text-[#9aa2b8]">{dotText.maxRadius}</span>
+                        <span className="font-mono-num text-white">
+                          {dotOptions.maxRadius.toFixed(2)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.25}
+                        max={0.5}
+                        step={0.01}
+                        value={dotOptions.maxRadius}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          handleDotOptionsChange({
+                            maxRadius: val,
+                            minRadius: Math.min(val, dotOptions.minRadius),
+                          });
+                        }}
+                        className="loly-slider"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1">
+                    {ASPECT_OPTIONS.map((ar) => (
                       <button
-                        key={sm}
+                        key={ar}
                         type="button"
-                        onClick={() => handleDotOptionsChange({ silhouetteMode: sm })}
-                        className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
-                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                        onClick={() => handleParamsChange({ aspectRatio: ar })}
+                        className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                          params.aspectRatio === ar
+                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                            : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
                         }`}
                       >
-                        <div className="text-[11px] font-bold">{dotText.modes[sm].name}</div>
-                        <div className="text-[9.5px] opacity-80 leading-tight mt-0.5">
-                          {dotText.modes[sm].desc}
-                        </div>
+                        {t.aspectRatios[ar]}
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Columns & Aspect Ratio */}
-              <div>
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-white font-semibold">{dotText.cols}</span>
-                  <span className="font-mono-num font-semibold text-[#5fa4f9]">
-                    {dotOptions.cols}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={20}
-                  max={80}
-                  step={1}
-                  value={dotOptions.cols}
-                  onChange={(e) => handleDotOptionsChange({ cols: Number(e.target.value) })}
-                  className="loly-slider"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1">
-                {ASPECT_OPTIONS.map((ar) => (
-                  <button
-                    key={ar}
-                    type="button"
-                    onClick={() => handleParamsChange({ aspectRatio: ar })}
-                    className={`px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer ${
-                      params.aspectRatio === ar
-                        ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8]'
-                    }`}
-                  >
-                    {t.aspectRatios[ar]}
-                  </button>
-                ))}
-              </div>
-
-              {/* Min / Max Radius */}
-              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
-                <div>
-                  <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{dotText.minRadius}</span>
-                    <span className="font-mono-num text-white">
-                      {dotOptions.minRadius.toFixed(2)}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.2}
-                    max={0.5}
-                    step={0.01}
-                    value={dotOptions.minRadius}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      handleDotOptionsChange({
-                        minRadius: val,
-                        maxRadius: Math.max(val, dotOptions.maxRadius),
-                      });
-                    }}
-                    className="loly-slider"
-                  />
-                </div>
-                <div>
-                  <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{dotText.maxRadius}</span>
-                    <span className="font-mono-num text-white">
-                      {dotOptions.maxRadius.toFixed(2)}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.25}
-                    max={0.5}
-                    step={0.01}
-                    value={dotOptions.maxRadius}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      handleDotOptionsChange({
-                        maxRadius: val,
-                        minRadius: Math.min(val, dotOptions.minRadius),
-                      });
-                    }}
-                    className="loly-slider"
-                  />
-                </div>
-              </div>
-
-              {/* Saturation & Contrast */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{dotText.saturation}</span>
-                    <span className="font-mono-num text-white">
-                      {dotOptions.saturation.toFixed(2)}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.5}
-                    max={2.0}
-                    step={0.05}
-                    value={dotOptions.saturation}
-                    onChange={(e) =>
-                      handleDotOptionsChange({ saturation: Number(e.target.value) })
-                    }
-                    className="loly-slider"
-                  />
-                </div>
-                <div>
-                  <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{dotText.contrast}</span>
-                    <span className="font-mono-num text-white">
-                      {dotOptions.contrast.toFixed(2)}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.7}
-                    max={1.6}
-                    step={0.02}
-                    value={dotOptions.contrast}
-                    onChange={(e) =>
-                      handleDotOptionsChange({ contrast: Number(e.target.value) })
-                    }
-                    className="loly-slider"
-                  />
-                </div>
-              </div>
-
-              {/* Bead/LED Shading & Edge Sharpness */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{dotText.shading}</span>
-                    <span className="font-mono-num text-white">
-                      {Math.round(dotOptions.shading * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={0.45}
-                    step={0.01}
-                    value={dotOptions.shading}
-                    onChange={(e) => handleDotOptionsChange({ shading: Number(e.target.value) })}
-                    className="loly-slider loly-slider-gold"
-                  />
-                </div>
-                <div>
-                  <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{dotText.sharpness}</span>
-                    <span className="font-mono-num text-white">
-                      {Math.round(dotOptions.edgeSharpness * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={dotOptions.edgeSharpness}
-                    onChange={(e) =>
-                      handleDotOptionsChange({ edgeSharpness: Number(e.target.value) })
-                    }
-                    className="loly-slider"
-                  />
-                </div>
-              </div>
-
-              {/* Silhouette Threshold & Background Dim */}
-              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
-                <div>
-                  <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{dotText.threshold}</span>
-                    <span className="font-mono-num text-white">
-                      {dotOptions.silhouetteThreshold.toFixed(2)}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.08}
-                    max={0.4}
-                    step={0.01}
-                    value={dotOptions.silhouetteThreshold}
-                    onChange={(e) =>
-                      handleDotOptionsChange({ silhouetteThreshold: Number(e.target.value) })
-                    }
-                    className="loly-slider"
-                  />
-                </div>
-                <div>
-                  <div className="flex justify-between text-[10.5px] mb-1">
-                    <span className="text-[#9aa2b8]">{dotText.bgDim}</span>
-                    <span className="font-mono-num text-white">
-                      {Math.round(dotOptions.backgroundDim * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={0.95}
-                    step={0.02}
-                    value={dotOptions.backgroundDim}
-                    onChange={(e) =>
-                      handleDotOptionsChange({ backgroundDim: Number(e.target.value) })
-                    }
-                    className="loly-slider"
-                  />
-                </div>
-              </div>
-
-              {/* Non-destructive Optical Bokeh Option (0% = untouched original dot mosaic) */}
-              <div className="pt-2 border-t border-[#2b334b] space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] font-semibold text-white">
-                    {dotText.bokehTitle}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleDotOptionsChange({
-                        bokehAmount: dotOptions.bokehAmount > 0.01 ? 0 : 0.62,
-                      })
-                    }
-                    className={`px-2.5 py-1 rounded-md border text-[10px] font-semibold cursor-pointer ${
-                      dotOptions.bokehAmount > 0.01
-                        ? 'bg-[#5a3c14] border-[#f59f33] text-white'
-                        : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
-                    }`}
-                  >
-                    {dotOptions.bokehAmount > 0.01
-                      ? dotText.bokehToggleOn
-                      : dotText.bokehToggleOff}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <div className="flex justify-between text-[10.5px] mb-1">
-                      <span className="text-[#9aa2b8]">{dotText.bokehAmount}</span>
-                      <span className="font-mono-num text-[#f59f33] font-semibold">
-                        {Math.round(dotOptions.bokehAmount * 100)}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.02}
-                      value={dotOptions.bokehAmount}
-                      onChange={(e) =>
-                        handleDotOptionsChange({ bokehAmount: Number(e.target.value) })
-                      }
-                      className="loly-slider loly-slider-gold"
-                    />
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-[10.5px] mb-1">
-                      <span className="text-[#9aa2b8]">{dotText.bokehSize}</span>
-                      <span className="font-mono-num text-white">
-                        {dotOptions.bokehSize.toFixed(2)}×
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0.7}
-                      max={2.4}
-                      step={0.05}
-                      value={dotOptions.bokehSize}
-                      disabled={dotOptions.bokehAmount <= 0.01}
-                      onChange={(e) =>
-                        handleDotOptionsChange({ bokehSize: Number(e.target.value) })
-                      }
-                      className="loly-slider disabled:opacity-40"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Background Color & Optional External Mask */}
-              <div className="pt-1 border-t border-[#2b334b] space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] text-[#9aa2b8]">{dotText.bgColor}</span>
-                  <div className="flex items-center gap-1">
-                    {DOT_BG_PRESETS.map((bg) => (
-                      <button
-                        key={bg.color}
-                        type="button"
-                        onClick={() => handleDotOptionsChange({ bgColor: bg.color })}
-                        title={bg.labels[locale]}
-                        className={`w-5 h-5 rounded-full border cursor-pointer ${
-                          dotOptions.bgColor === bg.color
-                            ? 'ring-2 ring-[#5fa4f9] border-white'
-                            : 'border-[#2b334b]'
-                        }`}
-                        style={{ backgroundColor: bg.color }}
-                      />
                     ))}
                   </div>
                 </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] text-[#9aa2b8] truncate">
-                    {externalMaskLabel ? `${uiText.maskPrefix}: ${externalMaskLabel}` : dotText.maskLabel}
-                  </span>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => maskInputRef.current?.click()}
-                      className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] hover:border-[#5fa4f9] text-[10px] font-semibold text-white cursor-pointer"
-                    >
-                      {dotText.maskUpload}
-                    </button>
-                    {dotOptions.externalMask && (
+              ) : dotsSubTab === 'bokeh' ? (
+                <div className="space-y-3">
+                  {/* 1) Per-Dot Optical Bokeh: diffused & glowing light directly on the mosaic dots */}
+                  <div className="p-2.5 rounded-lg bg-[#141822] border border-[#2b334b] space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] font-semibold text-white">
+                        {dotText.dotBokehTitle}
+                      </span>
                       <button
                         type="button"
-                        onClick={() => {
-                          handleDotOptionsChange({ externalMask: null });
-                          setExternalMaskLabel(null);
-                        }}
-                        className="px-2 py-1 rounded-md bg-[#4a2328] border border-[#e05252] text-[10px] font-semibold text-white cursor-pointer"
+                        onClick={() =>
+                          handleDotOptionsChange({
+                            dotBokehAmount: dotOptions.dotBokehAmount > 0.01 ? 0 : 0.68,
+                          })
+                        }
+                        className={`px-2.5 py-1 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${
+                          dotOptions.dotBokehAmount > 0.01
+                            ? 'bg-[#1e5236] border-[#1fd88a] text-white'
+                            : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                        }`}
                       >
-                        {dotText.maskClear}
+                        {dotOptions.dotBokehAmount > 0.01
+                          ? dotText.dotBokehToggleOn
+                          : dotText.dotBokehToggleOff}
                       </button>
-                    )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <div className="flex justify-between text-[10.5px] mb-1">
+                          <span className="text-[#9aa2b8]">{dotText.dotBokehAmount}</span>
+                          <span className="font-mono-num text-[#1fd88a] font-semibold">
+                            {Math.round(dotOptions.dotBokehAmount * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.02}
+                          value={dotOptions.dotBokehAmount}
+                          onChange={(e) =>
+                            handleDotOptionsChange({ dotBokehAmount: Number(e.target.value) })
+                          }
+                          className="loly-slider loly-slider-green"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-[10.5px] mb-1">
+                          <span className="text-[#9aa2b8]">{dotText.dotBokehGlow}</span>
+                          <span className="font-mono-num text-white">
+                            {Math.round(dotOptions.dotBokehGlow * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.02}
+                          value={dotOptions.dotBokehGlow}
+                          disabled={dotOptions.dotBokehAmount <= 0.01}
+                          onChange={(e) =>
+                            handleDotOptionsChange({ dotBokehGlow: Number(e.target.value) })
+                          }
+                          className="loly-slider disabled:opacity-40"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 2) Preserved Ambient Lens Bokeh Halos */}
+                  <div className="p-2.5 rounded-lg bg-[#141822] border border-[#2b334b] space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] font-semibold text-white">
+                        {dotText.bokehTitle}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDotOptionsChange({
+                            bokehAmount: dotOptions.bokehAmount > 0.01 ? 0 : 0.62,
+                          })
+                        }
+                        className={`px-2.5 py-1 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${
+                          dotOptions.bokehAmount > 0.01
+                            ? 'bg-[#5a3c14] border-[#f59f33] text-white'
+                            : 'bg-[#1b2030] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                        }`}
+                      >
+                        {dotOptions.bokehAmount > 0.01
+                          ? dotText.bokehToggleOn
+                          : dotText.bokehToggleOff}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <div className="flex justify-between text-[10.5px] mb-1">
+                          <span className="text-[#9aa2b8]">{dotText.bokehAmount}</span>
+                          <span className="font-mono-num text-[#f59f33] font-semibold">
+                            {Math.round(dotOptions.bokehAmount * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.02}
+                          value={dotOptions.bokehAmount}
+                          onChange={(e) =>
+                            handleDotOptionsChange({ bokehAmount: Number(e.target.value) })
+                          }
+                          className="loly-slider loly-slider-gold"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-[10.5px] mb-1">
+                          <span className="text-[#9aa2b8]">{dotText.bokehSize}</span>
+                          <span className="font-mono-num text-white">
+                            {dotOptions.bokehSize.toFixed(2)}×
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.7}
+                          max={2.4}
+                          step={0.05}
+                          value={dotOptions.bokehSize}
+                          disabled={dotOptions.bokehAmount <= 0.01}
+                          onChange={(e) =>
+                            handleDotOptionsChange({ bokehSize: Number(e.target.value) })
+                          }
+                          className="loly-slider disabled:opacity-40"
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {/* Saturation & Contrast */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <div className="flex justify-between text-[10.5px] mb-1">
+                        <span className="text-[#9aa2b8]">{dotText.saturation}</span>
+                        <span className="font-mono-num text-white">
+                          {dotOptions.saturation.toFixed(2)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={2.0}
+                        step={0.05}
+                        value={dotOptions.saturation}
+                        onChange={(e) =>
+                          handleDotOptionsChange({ saturation: Number(e.target.value) })
+                        }
+                        className="loly-slider"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-[10.5px] mb-1">
+                        <span className="text-[#9aa2b8]">{dotText.contrast}</span>
+                        <span className="font-mono-num text-white">
+                          {dotOptions.contrast.toFixed(2)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.7}
+                        max={1.6}
+                        step={0.02}
+                        value={dotOptions.contrast}
+                        onChange={(e) =>
+                          handleDotOptionsChange({ contrast: Number(e.target.value) })
+                        }
+                        className="loly-slider"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Bead/LED Shading & Edge Sharpness */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <div className="flex justify-between text-[10.5px] mb-1">
+                        <span className="text-[#9aa2b8]">{dotText.shading}</span>
+                        <span className="font-mono-num text-white">
+                          {Math.round(dotOptions.shading * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={0.45}
+                        step={0.01}
+                        value={dotOptions.shading}
+                        onChange={(e) =>
+                          handleDotOptionsChange({ shading: Number(e.target.value) })
+                        }
+                        className="loly-slider loly-slider-gold"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-[10.5px] mb-1">
+                        <span className="text-[#9aa2b8]">{dotText.sharpness}</span>
+                        <span className="font-mono-num text-white">
+                          {Math.round(dotOptions.edgeSharpness * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={dotOptions.edgeSharpness}
+                        onChange={(e) =>
+                          handleDotOptionsChange({ edgeSharpness: Number(e.target.value) })
+                        }
+                        className="loly-slider"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Silhouette Threshold & Background Dim */}
+                  <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-[#2b334b]">
+                    <div>
+                      <div className="flex justify-between text-[10.5px] mb-1">
+                        <span className="text-[#9aa2b8]">{dotText.threshold}</span>
+                        <span className="font-mono-num text-white">
+                          {dotOptions.silhouetteThreshold.toFixed(2)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.08}
+                        max={0.4}
+                        step={0.01}
+                        value={dotOptions.silhouetteThreshold}
+                        onChange={(e) =>
+                          handleDotOptionsChange({ silhouetteThreshold: Number(e.target.value) })
+                        }
+                        className="loly-slider"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-[10.5px] mb-1">
+                        <span className="text-[#9aa2b8]">{dotText.bgDim}</span>
+                        <span className="font-mono-num text-white">
+                          {Math.round(dotOptions.backgroundDim * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={0.95}
+                        step={0.02}
+                        value={dotOptions.backgroundDim}
+                        onChange={(e) =>
+                          handleDotOptionsChange({ backgroundDim: Number(e.target.value) })
+                        }
+                        className="loly-slider"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Background Color & Optional External Mask */}
+                  <div className="pt-1.5 border-t border-[#2b334b] space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] text-[#9aa2b8]">{dotText.bgColor}</span>
+                      <div className="flex items-center gap-1.5">
+                        {DOT_BG_PRESETS.map((bg) => (
+                          <button
+                            key={bg.color}
+                            type="button"
+                            onClick={() => handleDotOptionsChange({ bgColor: bg.color })}
+                            title={bg.labels[locale]}
+                            className={`w-5 h-5 rounded-full border cursor-pointer ${
+                              dotOptions.bgColor === bg.color
+                                ? 'ring-2 ring-[#5fa4f9] border-white'
+                                : 'border-[#2b334b]'
+                            }`}
+                            style={{ backgroundColor: bg.color }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] text-[#9aa2b8] truncate">
+                        {externalMaskLabel
+                          ? `${uiText.maskPrefix}: ${externalMaskLabel}`
+                          : dotText.maskLabel}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => maskInputRef.current?.click()}
+                          className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] hover:border-[#5fa4f9] text-[10px] font-semibold text-white cursor-pointer"
+                        >
+                          {dotText.maskUpload}
+                        </button>
+                        {dotOptions.externalMask && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleDotOptionsChange({ externalMask: null });
+                              setExternalMaskLabel(null);
+                            }}
+                            className="px-2 py-1 rounded-md bg-[#4a2328] border border-[#e05252] text-[10px] font-semibold text-white cursor-pointer"
+                          >
+                            {dotText.maskClear}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
           {/* POLY · ADJUST (Unified Style + Geometry + Color Palette) */}
@@ -4870,6 +5213,34 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Sub-Tabs: Geometría | Color y 3D */}
+              <div className="grid grid-cols-2 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+                <button
+                  type="button"
+                  onClick={() => setPolySubTab('geometry')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    polySubTab === 'geometry'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.polyGeo}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPolySubTab('color')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    polySubTab === 'color'
+                      ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.polyColor}
+                </button>
+              </div>
+
+              {polySubTab === 'geometry' ? (
+                <div className="space-y-2.5">
               {/* Poly Style: Low-Poly vs Paint by Numbers */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -5006,8 +5377,10 @@ export default function App() {
                 </button>
               </div>
 
-              {/* 8 Signature Color Palettes + 3D Facet Relief, Vibrance & Contrast */}
-              <div className="pt-2 border-t border-[#2b334b] space-y-2.5">
+                </div>
+              ) : (
+              /* 8 Signature Color Palettes + 3D Facet Relief, Vibrance & Contrast */
+              <div className="space-y-2.5">
                 <span className="text-[11px] text-[#9aa2b8] block">{s.paletteLabel}</span>
                 <div className="grid grid-cols-2 gap-1.5">
                   {PALETTE_ORDER.map((palId) => {
@@ -5126,6 +5499,7 @@ export default function App() {
                   </div>
                 </div>
               </div>
+              )}
             </div>
           )}
 
