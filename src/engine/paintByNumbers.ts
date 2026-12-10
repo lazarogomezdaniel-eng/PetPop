@@ -25,9 +25,9 @@ export function computeTriangleIncenter(
   x2: number,
   y2: number
 ): { incenterX: number; incenterY: number; inradius: number; area: number } {
-  const a = Math.hypot(x1 - x2, y1 - y2); // opposite vertex 0
-  const b = Math.hypot(x2 - x0, y2 - y0); // opposite vertex 1
-  const c = Math.hypot(x0 - x1, y0 - y1); // opposite vertex 2
+  const a = Math.hypot(x1 - x2, y1 - y2);
+  const b = Math.hypot(x2 - x0, y2 - y0);
+  const c = Math.hypot(x0 - x1, y0 - y1);
   const perimeter = a + b + c;
 
   const area = Math.abs((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)) * 0.5;
@@ -50,32 +50,43 @@ export function computeTriangleIncenter(
 
 /**
  * Deterministic K-Means++ quantization in perceptual CIE Lab color space.
- * Assigns each triangle a 1-based color index, computes exact incenters/inradii,
- * and sorts the resulting palette from darkest to lightest for an intuitive painting guide.
+ * Skips any triangles marked with isErasedBg so erased background becomes clean white paper
+ * and all 12/16/20 palette colors are dedicated 100% to the pet portrait.
  */
 export function quantizePaintByNumbers(
   triangles: TriangleData[],
   k: number,
   seed: number
 ): { triangles: TriangleData[]; palette: PaletteColorEntry[] } {
-  const n = triangles.length;
-  if (n === 0) return { triangles: [], palette: [] };
+  const activeIndices: number[] = [];
+  for (let i = 0; i < triangles.length; i++) {
+    const t = triangles[i];
+    if (t.isErasedBg) {
+      t.pbnIndex = undefined;
+      t.pbnR = undefined;
+      t.pbnG = undefined;
+      t.pbnB = undefined;
+    } else {
+      activeIndices.push(i);
+    }
+  }
+
+  const n = activeIndices.length;
+  if (n === 0) return { triangles, palette: [] };
 
   const effectiveK = Math.min(k, n);
   const labs: LabColor[] = new Array(n);
   const weights: number[] = new Array(n);
 
-  // Precompute Lab + incenter + area weight
-  for (let i = 0; i < n; i++) {
-    const t = triangles[i];
-    labs[i] = rgbToLab(t.r, t.g, t.b);
+  for (let idx = 0; idx < n; idx++) {
+    const t = triangles[activeIndices[idx]];
+    labs[idx] = rgbToLab(t.r, t.g, t.b);
     const geom = computeTriangleIncenter(t.x0, t.y0, t.x1, t.y1, t.x2, t.y2);
     t.incenterX = geom.incenterX;
     t.incenterY = geom.incenterY;
     t.inradius = geom.inradius;
     t.area = geom.area;
-    // Slight weight compression so small eye/nose triangles still earn distinct palette colors!
-    weights[i] = Math.sqrt(Math.max(1, geom.area));
+    weights[idx] = Math.sqrt(Math.max(1, geom.area));
   }
 
   const rng = mulberry32(seed ^ 0x9e3779b9);
@@ -164,7 +175,6 @@ export function quantizePaintByNumbers(
     }
   }
 
-  // Sort clusters by perceptual lightness (dark -> light) and filter out unused clusters
   const clusterCounts = new Int32Array(effectiveK);
   for (let i = 0; i < n; i++) {
     clusterCounts[assignments[i]]++;
@@ -187,11 +197,10 @@ export function quantizePaintByNumbers(
     };
   });
 
-  // Assign sorted 1-based indices and quantized RGB back to triangles
   for (let i = 0; i < n; i++) {
     const newIdx = oldToNew[assignments[i]];
     const entry = palette[newIdx];
-    const t = triangles[i];
+    const t = triangles[activeIndices[i]];
     t.pbnIndex = entry.index;
     t.pbnR = entry.rgb.r;
     t.pbnG = entry.rgb.g;

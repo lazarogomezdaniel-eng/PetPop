@@ -58,9 +58,9 @@ import {
 import { StudioBrushPanel } from './components/StudioBrushPanel';
 import { StudioCanvas } from './components/StudioCanvas';
 import { SAMPLE_PORTRAITS, type SamplePortrait } from './data/samples';
+import { computeAutoEraseMask } from './engine/backgroundRemoval';
 import {
   downloadArtworkMultiFramePdf,
-  downloadMultiFramePdf,
   downloadMasterPng300Dpi,
   downloadMasterSvg,
   downloadPaintByNumbersPdf,
@@ -68,8 +68,8 @@ import {
   downloadStoryPng,
 } from './engine/exporters';
 import { quantizePaintByNumbers } from './engine/paintByNumbers';
-import { rgbToHex, rgbToLab } from './engine/palettes';
-import { renderTrianglesToCanvas } from './engine/renderer';
+import { rgbToLab } from './engine/palettes';
+import { hasActiveEraseMask, renderTrianglesToCanvas } from './engine/renderer';
 import {
   FRAME_GRID_PRESETS,
   type AspectRatioOption,
@@ -81,11 +81,10 @@ import {
   type Locale,
   type PaletteColorEntry,
   type PaletteId,
-  type RGB,
   type StudioMode,
   type StudioParams,
   type TriangleData,
-  type UnifyBgTone,
+  type EraseBgFill,
   type WorkerRequest,
   type WorkerResponse,
 } from './engine/types';
@@ -133,6 +132,7 @@ import {
 } from './utils/silhouetteEchoEffect';
 
 const BRUSH_GRID_SIZE = 128;
+const POLY_ERASE_MASK_SIZE = 256;
 const MAX_WORK_SIDE = 960;
 
 type EngineMode = 'poly' | 'dots' | 'scanline' | 'echo' | 'fluid' | 'fluted' | 'oil';
@@ -161,11 +161,8 @@ const DEFAULT_PARAMS: StudioParams = {
   showMesh: false,
   pbnColors: 16,
   seed: 42,
-  unifyBackground: false,
-  unifyStrength: 92,
-  bgTolerance: 42,
-  unifyBgTone: 'exterior',
-  unifySampleRgb: null,
+  eraseBgOpacity: 100,
+  eraseBgFill: 'transparent',
 };
 
 const DEFAULT_DOT_OPTIONS: Required<Omit<SilhouetteDotMosaicOptions, 'externalMask'>> & {
@@ -1102,7 +1099,7 @@ const PALETTE_SWATCHES: Record<PaletteId, string[]> = {
   sunset: ['#241446', '#B51763', '#FF6B35', '#FFD166'],
   graphite: ['#121318', '#4A4E5A', '#9EA4B3', '#F4F5F8'],
 };
-const BG_TONES: UnifyBgTone[] = ['exterior', 'white', 'paper', 'dark'];
+const ERASE_BG_FILLS: EraseBgFill[] = ['transparent', 'night', 'black', 'white', 'paper'];
 
 function createInitialBrushMap(
   focalEyes?: { x: number; y: number; r: number }[]
@@ -1334,14 +1331,15 @@ export default function App() {
   const [brushSize, setBrushSize] = useState<number>(0.065);
   const [showBrushMask, setShowBrushMask] = useState<boolean>(false);
   const brushMapRef = useRef<Float32Array>(createInitialBrushMap(SAMPLE_PORTRAITS[0].focalEyes));
-  const bgMaskMapRef = useRef<Float32Array>(new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE));
+  const polyEraseMaskRef = useRef<Float32Array>(
+    new Float32Array(POLY_ERASE_MASK_SIZE * POLY_ERASE_MASK_SIZE)
+  );
   const [brushMap, setBrushMap] = useState<Float32Array>(() => brushMapRef.current);
-  const [bgMaskMap, setBgMaskMap] = useState<Float32Array>(() => bgMaskMapRef.current);
+  const [polyEraseVersion, setPolyEraseVersion] = useState<number>(0);
   const [brushVersion, setBrushVersion] = useState<number>(0);
   const [undoStack, setUndoStack] = useState<
-    { brush: Float32Array; bgMask: Float32Array; unifySampleRgb: RGB | null }[]
+    { brush: Float32Array; eraseMask: Float32Array }[]
   >([]);
-  const unifySampleRgbRef = useRef<RGB | null>(null);
 
   // Canvas inspection controls
   const [showOriginal, setShowOriginal] = useState<boolean>(false);
@@ -1418,8 +1416,7 @@ export default function App() {
   const pendingFluidUndoRef = useRef<Float32Array | null>(null);
   const pendingPolyUndoRef = useRef<{
     brush: Float32Array;
-    bgMask: Float32Array;
-    unifySampleRgb: RGB | null;
+    eraseMask: Float32Array;
   } | null>(null);
 
   const handleOilBrushStrokeStart = useCallback(() => {
@@ -1729,6 +1726,10 @@ export default function App() {
         mode: polyStyle === 'pbn' ? 'pbn' : 'color',
         showMesh: params.showMesh,
         pbnShowColorRef,
+        eraseMask: polyEraseMaskRef.current,
+        eraseMaskSize: POLY_ERASE_MASK_SIZE,
+        eraseOpacity: (params.eraseBgOpacity ?? 100) / 100,
+        eraseBgFill: params.eraseBgFill === 'transparent' ? 'white' : params.eraseBgFill,
       });
     },
     [
@@ -1751,25 +1752,27 @@ export default function App() {
       workHeight,
       polyStyle,
       params.showMesh,
+      params.eraseBgOpacity,
+      params.eraseBgFill,
+      polyEraseVersion,
       pbnShowColorRef,
     ]
   );
 
-  const hasManualBgUnify = useMemo(() => {
-    for (let i = 0; i < bgMaskMap.length; i++) {
-      if (bgMaskMap[i] < -0.04) return true;
+  const hasEraseBgMask = useMemo(() => {
+    const m = polyEraseMaskRef.current;
+    for (let i = 0; i < m.length; i++) {
+      if (m[i] > 0.01) return true;
     }
     return false;
-  }, [bgMaskMap, brushVersion]);
+  }, [polyEraseVersion]);
 
-  const unifyBgActive = params.unifyBackground || hasManualBgUnify;
-
-  const hasBrushStrokes = useMemo(() => {
+  const hasGeoBrushStrokes = useMemo(() => {
     for (let i = 0; i < brushMap.length; i++) {
-      if (Math.abs(brushMap[i]) > 0.04 || Math.abs(bgMaskMap[i]) > 0.04) return true;
+      if (Math.abs(brushMap[i]) > 0.04) return true;
     }
     return false;
-  }, [brushMap, bgMaskMap, brushVersion]);
+  }, [brushMap, brushVersion]);
 
   const hasOilMask = useMemo(() => {
     const m = oilDetailMaskRef.current;
@@ -1820,19 +1823,16 @@ export default function App() {
       setLoadedImage(img);
       const initialMap = createInitialBrushMap(sample.focalEyes);
       const emptyOilMap = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
-      const emptyBg = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       brushMapRef.current = initialMap;
       oilDetailMaskRef.current = emptyOilMap;
       flutedMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       fluidMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
-      bgMaskMapRef.current = emptyBg;
+      polyEraseMaskRef.current = new Float32Array(POLY_ERASE_MASK_SIZE * POLY_ERASE_MASK_SIZE);
       setBrushMap(initialMap);
       setOilMaskVersion((v) => v + 1);
       setFlutedMaskVersion((v) => v + 1);
       setFluidMaskVersion((v) => v + 1);
-      setBgMaskMap(emptyBg);
-      unifySampleRgbRef.current = null;
-      setParams((prev) => ({ ...prev, unifySampleRgb: null }));
+      setPolyEraseVersion((v) => v + 1);
       setUndoStack([]);
       setOilUndoStack([]);
       setFlutedUndoStack([]);
@@ -1856,19 +1856,17 @@ export default function App() {
       setLoadedImage(img);
       const blankMap = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       const blankOilMap = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
-      const blankBg = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       brushMapRef.current = blankMap;
       oilDetailMaskRef.current = blankOilMap;
       flutedMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
       fluidMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
-      bgMaskMapRef.current = blankBg;
+      polyEraseMaskRef.current = new Float32Array(POLY_ERASE_MASK_SIZE * POLY_ERASE_MASK_SIZE);
       setBrushMap(blankMap);
       setOilMaskVersion((v) => v + 1);
       setFlutedMaskVersion((v) => v + 1);
       setFluidMaskVersion((v) => v + 1);
-      setBgMaskMap(blankBg);
-      unifySampleRgbRef.current = null;
-      setParams((prev) => ({ ...prev, aspectRatio: 'original', unifySampleRgb: null }));
+      setPolyEraseVersion((v) => v + 1);
+      setParams((prev) => ({ ...prev, aspectRatio: 'original' }));
       setUndoStack([]);
       setOilUndoStack([]);
       setFlutedUndoStack([]);
@@ -1939,6 +1937,8 @@ export default function App() {
     gridLabRef.current = cells;
   }, [loadedImage, params.aspectRatio]);
 
+  const pbnEraseSyncKey = mode === 'pbn' ? `${polyEraseVersion}:${params.eraseBgOpacity}` : 'color';
+
   useEffect(() => {
     const worker = workerRef.current;
     const pixels = pixelsRef.current;
@@ -1959,9 +1959,11 @@ export default function App() {
         width: workWidth,
         height: workHeight,
         brushMap: brushMapRef.current,
-        bgMaskMap: bgMaskMapRef.current,
         brushWidth: BRUSH_GRID_SIZE,
         brushHeight: BRUSH_GRID_SIZE,
+        eraseMask: polyEraseMaskRef.current,
+        eraseMaskSize: POLY_ERASE_MASK_SIZE,
+        eraseOpacity: params.eraseBgOpacity ?? 100,
         params,
         computePbn: mode === 'pbn',
       };
@@ -1973,51 +1975,39 @@ export default function App() {
         window.clearTimeout(debounceTimerRef.current);
       }
     };
-  }, [sourceCanvas, workWidth, workHeight, params, mode, brushVersion]);
+    // Intentionally omit params.eraseBgOpacity & params.eraseBgFill in 'color' mode so
+    // erasing/restoring background & switching backdrop fills run at 60fps with 0 worker runs!
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    sourceCanvas,
+    workWidth,
+    workHeight,
+    params.density,
+    params.detailIntensity,
+    params.edgeSensitivity,
+    params.aspectRatio,
+    params.palette,
+    params.paletteOpacity,
+    params.facetRelief,
+    params.colorVibrance,
+    params.tonalContrast,
+    params.pbnColors,
+    params.seed,
+    mode,
+    brushVersion,
+    pbnEraseSyncKey,
+  ]);
 
   const handleBrushStrokeStart = useCallback(() => {
     pendingPolyUndoRef.current = {
       brush: new Float32Array(brushMapRef.current),
-      bgMask: new Float32Array(bgMaskMapRef.current),
-      unifySampleRgb: unifySampleRgbRef.current ? { ...unifySampleRgbRef.current } : null,
+      eraseMask: new Float32Array(polyEraseMaskRef.current),
     };
   }, []);
 
   const handleBrushPaint = useCallback(
     (normX: number, normY: number, effectivePolarity: BrushPolarity) => {
-      if (
-        brushTool === 'unifyBg' &&
-        effectivePolarity === 'add' &&
-        !unifySampleRgbRef.current &&
-        pixelsRef.current
-      ) {
-        const cxPx = Math.max(0, Math.min(workWidth - 1, Math.floor(normX * workWidth)));
-        const cyPx = Math.max(0, Math.min(workHeight - 1, Math.floor(normY * workHeight)));
-        const p = pixelsRef.current;
-        let sr = 0;
-        let sg = 0;
-        let sb = 0;
-        let cnt = 0;
-        for (let dy = -3; dy <= 3; dy++) {
-          const py = Math.max(0, Math.min(workHeight - 1, cyPx + dy));
-          const rowOff = py * workWidth;
-          for (let dx = -3; dx <= 3; dx++) {
-            const px = Math.max(0, Math.min(workWidth - 1, cxPx + dx));
-            const off = (rowOff + px) * 4;
-            sr += p[off];
-            sg += p[off + 1];
-            sb += p[off + 2];
-            cnt++;
-          }
-        }
-        const sampledRgb: RGB = {
-          r: Math.round(sr / Math.max(1, cnt)),
-          g: Math.round(sg / Math.max(1, cnt)),
-          b: Math.round(sb / Math.max(1, cnt)),
-        };
-        unifySampleRgbRef.current = sampledRgb;
-        setParams((prev) => ({ ...prev, unifySampleRgb: sampledRgb }));
-      }
+      if (brushTool === 'eraseBg' || brushTool === 'none') return;
 
       const cx = normX * BRUSH_GRID_SIZE;
       const cy = normY * BRUSH_GRID_SIZE;
@@ -2030,8 +2020,6 @@ export default function App() {
       const maxY = Math.min(BRUSH_GRID_SIZE - 1, Math.ceil(cy + rad));
 
       const bMap = brushMapRef.current;
-      const bgMap = bgMaskMapRef.current;
-
       let modified = false;
 
       for (let y = minY; y <= maxY; y++) {
@@ -2042,9 +2030,9 @@ export default function App() {
           if (d2 <= r2) {
             const distRatio = Math.sqrt(d2) / rad;
             const idx = y * BRUSH_GRID_SIZE + x;
+            const falloff = 1 - distRatio;
 
             if (brushTool === 'detail') {
-              const falloff = 1 - distRatio;
               if (effectivePolarity === 'add') {
                 const nextVal = Math.min(1, Math.max(bMap[idx], 0) + falloff * 0.48);
                 if (nextVal !== bMap[idx]) {
@@ -2059,7 +2047,6 @@ export default function App() {
                 }
               }
             } else if (brushTool === 'simplify') {
-              const falloff = 1 - distRatio;
               if (effectivePolarity === 'add') {
                 const nextVal = Math.max(-1, Math.min(bMap[idx], 0) - falloff * 0.48);
                 if (nextVal !== bMap[idx]) {
@@ -2073,48 +2060,17 @@ export default function App() {
                   modified = true;
                 }
               }
-            } else if (brushTool === 'unifyBg') {
-              const tEdge = distRatio <= 0.32 ? 0 : (distRatio - 0.32) / 0.68;
-              const falloff = 1 - tEdge * tEdge * (3 - 2 * tEdge);
-              if (effectivePolarity === 'add') {
-                const nextBg = Math.max(-1, Math.min(bgMap[idx], 0) - falloff * 0.8);
-                if (nextBg !== bgMap[idx]) {
-                  bgMap[idx] = nextBg;
-                  modified = true;
-                }
-              } else {
-                // Strictly erase back to 0 (NEVER paint +1 phantom blue mask!)
-                const nextBg = Math.min(0, bgMap[idx] + falloff * 0.88);
-                if (nextBg !== bgMap[idx]) {
-                  bgMap[idx] = nextBg;
-                  modified = true;
-                }
-              }
             }
           }
         }
       }
 
       if (modified) {
-        if (brushTool === 'unifyBg' && effectivePolarity === 'subtract') {
-          let anyUnifyLeft = false;
-          for (let k = 0; k < bgMap.length; k++) {
-            if (bgMap[k] < -0.02) {
-              anyUnifyLeft = true;
-              break;
-            }
-          }
-          if (!anyUnifyLeft && unifySampleRgbRef.current) {
-            unifySampleRgbRef.current = null;
-            setParams((prev) => (prev.unifySampleRgb ? { ...prev, unifySampleRgb: null } : prev));
-          }
-        }
         setBrushMap(new Float32Array(bMap));
-        setBgMaskMap(new Float32Array(bgMap));
         setBrushVersion((v) => v + 1);
       }
     },
-    [brushTool, brushSize, workWidth, workHeight]
+    [brushTool, brushSize]
   );
 
   const handleBrushStrokeEnd = useCallback(() => {
@@ -2123,38 +2079,77 @@ export default function App() {
     if (snapshot) {
       setUndoStack((prev) => [...prev.slice(-14), snapshot]);
     }
-  }, []);
+    if (brushTool === 'eraseBg') {
+      setPolyEraseVersion((v) => v + 1);
+    }
+  }, [brushTool]);
+
+  const handleAutoEraseBg = useCallback(() => {
+    const pixels = pixelsRef.current;
+    if (!pixels || workWidth <= 0 || workHeight <= 0) return;
+
+    const snapshot = {
+      brush: new Float32Array(brushMapRef.current),
+      eraseMask: new Float32Array(polyEraseMaskRef.current),
+    };
+    setUndoStack((prev) => [...prev.slice(-14), snapshot]);
+
+    const autoMask = computeAutoEraseMask(
+      pixels,
+      workWidth,
+      workHeight,
+      brushMapRef.current,
+      BRUSH_GRID_SIZE,
+      POLY_ERASE_MASK_SIZE
+    );
+    polyEraseMaskRef.current = autoMask;
+    setPolyEraseVersion((v) => v + 1);
+    if ((params.eraseBgOpacity ?? 100) === 0) {
+      setParams((prev) => ({ ...prev, eraseBgOpacity: 100 }));
+    }
+  }, [workWidth, workHeight, params.eraseBgOpacity]);
 
   const handleUndoBrush = useCallback(() => {
     if (undoStack.length === 0) return;
     const last = undoStack[undoStack.length - 1];
+
+    let geoChanged = false;
+    const curBrush = brushMapRef.current;
+    for (let i = 0; i < curBrush.length; i++) {
+      if (curBrush[i] !== last.brush[i]) {
+        geoChanged = true;
+        break;
+      }
+    }
+
     brushMapRef.current = new Float32Array(last.brush);
-    bgMaskMapRef.current = new Float32Array(last.bgMask);
-    unifySampleRgbRef.current = last.unifySampleRgb ? { ...last.unifySampleRgb } : null;
+    polyEraseMaskRef.current = new Float32Array(last.eraseMask);
     setBrushMap(new Float32Array(last.brush));
-    setBgMaskMap(new Float32Array(last.bgMask));
-    setParams((prev) => ({ ...prev, unifySampleRgb: unifySampleRgbRef.current }));
     setUndoStack((prev) => prev.slice(0, -1));
-    setBrushVersion((v) => v + 1);
+    setPolyEraseVersion((v) => v + 1);
+    if (geoChanged) {
+      setBrushVersion((v) => v + 1);
+    }
   }, [undoStack]);
 
   const handleClearBrush = useCallback(() => {
     const snapshot = {
       brush: new Float32Array(brushMapRef.current),
-      bgMask: new Float32Array(bgMaskMapRef.current),
-      unifySampleRgb: unifySampleRgbRef.current ? { ...unifySampleRgbRef.current } : null,
+      eraseMask: new Float32Array(polyEraseMaskRef.current),
     };
     setUndoStack((prev) => [...prev.slice(-14), snapshot]);
-    const emptyBrush = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
-    const emptyBg = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
-    brushMapRef.current = emptyBrush;
-    bgMaskMapRef.current = emptyBg;
-    unifySampleRgbRef.current = null;
-    setBrushMap(emptyBrush);
-    setBgMaskMap(emptyBg);
-    setParams((prev) => ({ ...prev, unifySampleRgb: null }));
-    setBrushVersion((v) => v + 1);
-  }, []);
+
+    if (brushTool === 'eraseBg') {
+      // Strictly non-destructive: clear ONLY the background erase mask, preserving 100% of pet triangles!
+      polyEraseMaskRef.current = new Float32Array(POLY_ERASE_MASK_SIZE * POLY_ERASE_MASK_SIZE);
+      setPolyEraseVersion((v) => v + 1);
+    } else {
+      const emptyBrush = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+      brushMapRef.current = emptyBrush;
+      setBrushMap(emptyBrush);
+      setBrushVersion((v) => v + 1);
+    }
+  }, [brushTool]);
 
   const handleParamsChange = useCallback((patch: Partial<StudioParams>) => {
     setParams((prev) => ({ ...prev, ...patch }));
@@ -2169,17 +2164,55 @@ export default function App() {
     }
   };
 
+  const getPolyEraseExportOpts = useCallback(
+    () => ({
+      eraseMask: polyEraseMaskRef.current,
+      eraseMaskSize: POLY_ERASE_MASK_SIZE,
+      eraseOpacity: (params.eraseBgOpacity ?? 100) / 100,
+      eraseBgFill: params.eraseBgFill,
+    }),
+    [params.eraseBgOpacity, params.eraseBgFill]
+  );
+
   const handleExportPbnPdf = useCallback(async () => {
+    const eMask = polyEraseMaskRef.current;
+    const eOp = (params.eraseBgOpacity ?? 100) / 100;
+    const eraseActive = hasActiveEraseMask(eMask, eOp);
+
     let trisToExport = triangles;
     let paletteToExport = pbnPalette;
-    if (paletteToExport.length === 0 && triangles.length > 0) {
-      const cloned = triangles.map((tri) => ({ ...tri }));
+    if ((paletteToExport.length === 0 || eraseActive) && triangles.length > 0) {
+      const cloned = triangles.map((tri) => {
+        const cx = (tri.x0 + tri.x1 + tri.x2) / 3;
+        const cy = (tri.y0 + tri.y1 + tri.y2) / 3;
+        const gx = Math.min(
+          POLY_ERASE_MASK_SIZE - 1,
+          Math.max(0, Math.floor((cx / Math.max(1, workWidth)) * POLY_ERASE_MASK_SIZE))
+        );
+        const gy = Math.min(
+          POLY_ERASE_MASK_SIZE - 1,
+          Math.max(0, Math.floor((cy / Math.max(1, workHeight)) * POLY_ERASE_MASK_SIZE))
+        );
+        const isErasedBg = eraseActive
+          ? eMask[gy * POLY_ERASE_MASK_SIZE + gx] * eOp >= 0.5
+          : false;
+        return { ...tri, isErasedBg };
+      });
       const computed = quantizePaintByNumbers(cloned, params.pbnColors, params.seed);
       trisToExport = computed.triangles;
       paletteToExport = computed.palette;
     }
     downloadPaintByNumbersPdf(trisToExport, workWidth, workHeight, paletteToExport, locale);
-  }, [triangles, pbnPalette, params.pbnColors, params.seed, workWidth, workHeight, locale]);
+  }, [
+    triangles,
+    pbnPalette,
+    params.pbnColors,
+    params.seed,
+    params.eraseBgOpacity,
+    workWidth,
+    workHeight,
+    locale,
+  ]);
 
   return (
     <div className="h-[100dvh] w-full flex flex-col lg:flex-row bg-[#0b0d13] text-[#f0f2f8] overflow-hidden select-none">
@@ -2623,9 +2656,13 @@ export default function App() {
                 workHeight={workHeight}
                 sourceCanvas={sourceCanvas}
                 brushMap={brushMap}
-                bgMaskMap={bgMaskMap}
                 brushWidth={BRUSH_GRID_SIZE}
                 brushHeight={BRUSH_GRID_SIZE}
+                eraseMaskRef={polyEraseMaskRef}
+                eraseMaskSize={POLY_ERASE_MASK_SIZE}
+                eraseMaskVersion={polyEraseVersion}
+                eraseOpacity={(params.eraseBgOpacity ?? 100) / 100}
+                eraseBgFill={params.eraseBgFill}
                 brushTool={dockTab === 'brush' && !frameView ? brushTool : 'none'}
                 brushPolarity={brushPolarity}
                 brushRadiusNorm={brushSize}
@@ -4821,6 +4858,10 @@ export default function App() {
                     onClick={() => {
                       setParams(DEFAULT_PARAMS);
                       setPolyStyle('color');
+                      polyEraseMaskRef.current = new Float32Array(
+                        POLY_ERASE_MASK_SIZE * POLY_ERASE_MASK_SIZE
+                      );
+                      setPolyEraseVersion((v) => v + 1);
                     }}
                     className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
                   >
@@ -5095,24 +5136,37 @@ export default function App() {
               activeBadge={uiText.brushActiveBadge}
               polarity={brushPolarity}
               onPolarityChange={setBrushPolarity}
-              addLabel={uiText.brushAdd}
-              eraseLabel={uiText.brushErase}
+              addLabel={brushTool === 'eraseBg' ? s.eraseBgAdd : uiText.brushAdd}
+              eraseLabel={brushTool === 'eraseBg' ? s.eraseBgRestore : uiText.brushErase}
               brushSize={brushSize}
               minSizePct={2}
-              maxSizePct={18}
+              maxSizePct={22}
               brushSizeLabel={uiText.brushSize}
               onBrushSizeChange={setBrushSize}
+              transparency={
+                brushTool === 'eraseBg' || hasEraseBgMask
+                  ? (params.eraseBgOpacity ?? 100) / 100
+                  : undefined
+              }
+              transparencyLabel={
+                brushTool === 'eraseBg' || hasEraseBgMask ? s.eraseBgOpacityLabel : undefined
+              }
+              onTransparencyChange={
+                brushTool === 'eraseBg' || hasEraseBgMask
+                  ? (alpha) => handleParamsChange({ eraseBgOpacity: Math.round(alpha * 100) })
+                  : undefined
+              }
               showMask={showBrushMask}
               showMaskLabel={uiText.showZone}
               onToggleShowMask={() => setShowBrushMask((v) => !v)}
               canUndo={undoStack.length > 0}
               undoLabel={s.undo}
               onUndo={handleUndoBrush}
-              canClear={hasBrushStrokes}
+              canClear={brushTool === 'eraseBg' ? hasEraseBgMask : hasGeoBrushStrokes}
               clearLabel={s.clearStrokes}
               onClear={handleClearBrush}
               hint={
-                brushTool === 'unifyBg'
+                brushTool === 'eraseBg'
                   ? s.bgHint
                   : brushTool === 'simplify'
                     ? s.brushSimplifyTip
@@ -5123,8 +5177,8 @@ export default function App() {
                   {(
                     [
                       { id: 'detail', label: s.brushDetailHint, icon: <Sparkles className="w-3 h-3 shrink-0" /> },
-                      { id: 'simplify', label: s.brushSimplify, icon: <Eraser className="w-3 h-3 shrink-0" /> },
-                      { id: 'unifyBg', label: s.brushUnifyBg, icon: <Layers className="w-3 h-3 shrink-0" /> },
+                      { id: 'simplify', label: s.brushSimplify, icon: <Layers className="w-3 h-3 shrink-0" /> },
+                      { id: 'eraseBg', label: s.brushEraseBg, icon: <Eraser className="w-3 h-3 shrink-0" /> },
                     ] as { id: BrushTool; label: string; icon: React.ReactNode }[]
                   ).map((tool) => {
                     const active = brushTool === tool.id;
@@ -5132,10 +5186,15 @@ export default function App() {
                       <button
                         key={tool.id}
                         type="button"
-                        onClick={() => setBrushTool(tool.id)}
+                        onClick={() => {
+                          setBrushTool(tool.id);
+                          setBrushPolarity('add');
+                        }}
                         className={`py-2 px-1.5 rounded-lg border text-[10px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                           active
-                            ? 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
+                            ? tool.id === 'eraseBg'
+                              ? 'bg-[#4a1c2a] border-[#f43f5e] text-white shadow-sm'
+                              : 'bg-[#1f3b60] border-[#5fa4f9] text-white shadow-sm'
                             : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
                         }`}
                       >
@@ -5174,78 +5233,63 @@ export default function App() {
                     </div>
                   )}
 
-                  {(brushTool === 'unifyBg' || hasManualBgUnify) && (
+                  {(brushTool === 'eraseBg' || hasEraseBgMask) && (
                     <div className="pt-2 border-t border-[#2b334b] space-y-2.5">
-                      <div>
-                        <div className="flex justify-between text-[11px] mb-1">
-                          <span className="text-white font-semibold">{s.unifyStrengthLabel}</span>
-                          <span className="font-mono-num font-semibold text-[#f59f33]">
-                            {params.unifyStrength}%
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          step={2}
-                          value={params.unifyStrength}
-                          onChange={(e) =>
-                            handleParamsChange({ unifyStrength: Number(e.target.value) })
-                          }
-                          className="loly-slider loly-slider-gold"
-                        />
-                        <div className="flex justify-between text-[9.5px] text-[#9aa2b8] mt-0.5">
-                          <span>{s.unifyStrengthLow}</span>
-                          <span>{s.unifyStrengthHigh}</span>
-                        </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-semibold text-[#9aa2b8]">
+                          {s.bgFillLabel}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleAutoEraseBg}
+                          className="px-2.5 py-1 rounded-lg bg-[#1e5236] border border-[#1fd88a] text-[10px] font-bold text-white hover:bg-[#266845] flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+                        >
+                          <Sparkles className="w-3 h-3 text-[#1fd88a]" />
+                          <span>{s.eraseBgAutoBtn}</span>
+                        </button>
                       </div>
 
-                      <div className="space-y-1">
-                        <span className="text-[10.5px] text-[#9aa2b8] block">{s.bgFillLabel}</span>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
-                          {BG_TONES.map((tone) => {
-                            const active = params.unifyBgTone === tone;
-                            const swatchHex =
-                              tone === 'white'
-                                ? '#FAFAFA'
-                                : tone === 'paper'
-                                  ? '#F0EBE1'
-                                  : tone === 'dark'
-                                    ? '#1A1C22'
-                                    : params.unifySampleRgb
-                                      ? rgbToHex(
-                                          params.unifySampleRgb.r,
-                                          params.unifySampleRgb.g,
-                                          params.unifySampleRgb.b
-                                        )
-                                      : '#8A94A8';
-                            return (
-                              <button
-                                key={tone}
-                                type="button"
-                                onClick={() => {
-                                  if (tone === 'exterior' && active && unifySampleRgbRef.current) {
-                                    unifySampleRgbRef.current = null;
-                                    handleParamsChange({ unifyBgTone: tone, unifySampleRgb: null });
-                                  } else {
-                                    handleParamsChange({ unifyBgTone: tone });
-                                  }
-                                }}
-                                className={`py-1.5 px-1.5 rounded-md text-[10px] font-semibold border flex items-center justify-center gap-1.5 truncate cursor-pointer ${
-                                  active
-                                    ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
-                                    : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
-                                }`}
-                              >
-                                <span
-                                  className="w-2.5 h-2.5 rounded-full border border-white/30 shrink-0"
-                                  style={{ backgroundColor: swatchHex }}
-                                />
-                                <span className="truncate">{t.unifyTones[tone]}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-3 gap-1">
+                        {ERASE_BG_FILLS.map((fillId) => {
+                          const active = params.eraseBgFill === fillId;
+                          const swatchStyle: React.CSSProperties =
+                            fillId === 'transparent'
+                              ? {
+                                  backgroundImage:
+                                    'linear-gradient(45deg, #94a3b8 25%, transparent 25%), linear-gradient(-45deg, #94a3b8 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #94a3b8 75%), linear-gradient(-45deg, transparent 75%, #94a3b8 75%)',
+                                  backgroundSize: '6px 6px',
+                                  backgroundPosition: '0 0, 0 3px, 3px -3px, -3px 0',
+                                  backgroundColor: '#1e2436',
+                                }
+                              : {
+                                  backgroundColor:
+                                    fillId === 'night'
+                                      ? '#0b0d13'
+                                      : fillId === 'black'
+                                        ? '#000000'
+                                        : fillId === 'white'
+                                          ? '#FFFFFF'
+                                          : '#F4EFE6',
+                                };
+                          return (
+                            <button
+                              key={fillId}
+                              type="button"
+                              onClick={() => handleParamsChange({ eraseBgFill: fillId })}
+                              className={`py-1.5 px-1.5 rounded-md text-[10px] font-semibold border flex items-center justify-center gap-1.5 truncate cursor-pointer ${
+                                active
+                                  ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                                  : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                              }`}
+                            >
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-white/30 shrink-0"
+                                style={swatchStyle}
+                              />
+                              <span className="truncate">{t.eraseBgFills[fillId]}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -5996,7 +6040,7 @@ export default function App() {
                       disabled={exportBusyKey !== null}
                       onClick={() =>
                         void runExport('preview', () =>
-                          downloadPreviewPng(triangles, workWidth, workHeight, mode, params.showMesh)
+                          downloadPreviewPng(triangles, workWidth, workHeight, mode, params.showMesh, getPolyEraseExportOpts())
                         )
                       }
                       className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
@@ -6019,7 +6063,8 @@ export default function App() {
                             workHeight,
                             mode,
                             params.showMesh,
-                            s.storySignature
+                            s.storySignature,
+                            getPolyEraseExportOpts()
                           )
                         )
                       }
@@ -6036,7 +6081,7 @@ export default function App() {
                       disabled={exportBusyKey !== null}
                       onClick={() =>
                         void runExport('svg', () =>
-                          downloadMasterSvg(triangles, workWidth, workHeight, mode, params.showMesh)
+                          downloadMasterSvg(triangles, workWidth, workHeight, mode, params.showMesh, getPolyEraseExportOpts())
                         )
                       }
                       className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-xs font-bold text-white flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
@@ -6058,7 +6103,8 @@ export default function App() {
                             workWidth,
                             workHeight,
                             mode,
-                            params.showMesh
+                            params.showMesh,
+                            getPolyEraseExportOpts()
                           )
                         )
                       }

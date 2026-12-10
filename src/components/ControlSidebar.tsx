@@ -14,7 +14,7 @@ import {
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import { ARTISTIC_PALETTES, rgbToHex } from '../engine/palettes';
+import { ARTISTIC_PALETTES } from '../engine/palettes';
 import {
   FRAME_GRID_PRESETS,
   type AspectRatioOption,
@@ -26,7 +26,7 @@ import {
   type PbnColorCount,
   type StudioMode,
   type StudioParams,
-  type UnifyBgTone,
+  type EraseBgFill,
 } from '../engine/types';
 import type { Messages } from '../i18n/messages';
 
@@ -70,7 +70,7 @@ const ASPECT_OPTIONS: AspectRatioOption[] = ['original', '1:1', '4:5', '3:4', 'a
 const PALETTE_IDS: PaletteId[] = ['natural', 'editorial', 'pastel', 'popart', 'wpap', 'graphite'];
 const PBN_COUNTS: PbnColorCount[] = [12, 16, 20];
 const FINISH_OPTIONS: FrameFinish[] = ['oak', 'black', 'white', 'frameless'];
-const UNIFY_TONE_OPTIONS: UnifyBgTone[] = ['exterior', 'white', 'paper', 'dark'];
+const ERASE_FILL_OPTIONS: EraseBgFill[] = ['transparent', 'night', 'black', 'white', 'paper'];
 
 export const ControlSidebar: React.FC<ControlSidebarProps> = ({
   mode,
@@ -164,48 +164,24 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
         ? s.densityMed
         : s.densityHigh;
 
-  const sampledHex = params.unifySampleRgb
-    ? rgbToHex(params.unifySampleRgb.r, params.unifySampleRgb.g, params.unifySampleRgb.b)
-    : null;
-
   const renderUnifyToneGrid = () => (
     <div className="space-y-1.5">
       <label className="text-xs font-medium text-[#52525B]">{s.bgFillLabel}</label>
       <div className="grid grid-cols-2 gap-1.5">
-        {UNIFY_TONE_OPTIONS.map((opt) => {
-          const active = params.unifyBgTone === opt;
+        {ERASE_FILL_OPTIONS.map((opt) => {
+          const active = params.eraseBgFill === opt;
           return (
             <button
               key={opt}
               type="button"
-              onClick={() => onParamsChange({ unifyBgTone: opt })}
+              onClick={() => onParamsChange({ eraseBgFill: opt })}
               className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                 active
                   ? 'border-[#2563EB] bg-[#2563EB]/5 text-[#1D4ED8]'
                   : 'border-[#E4E2DC] text-[#3F3F46] hover:border-[#A1A1AA]'
               }`}
             >
-              <span
-                className="w-3.5 h-3.5 rounded-xs border border-black/15 shrink-0"
-                style={
-                  opt === 'exterior'
-                    ? sampledHex
-                      ? { backgroundColor: sampledHex }
-                      : {
-                          background:
-                            'linear-gradient(135deg, #D8D2C7 0%, #94A3B8 50%, #E7E2D8 100%)',
-                        }
-                    : {
-                        backgroundColor:
-                          opt === 'white'
-                            ? '#FFFFFF'
-                            : opt === 'paper'
-                              ? '#F3EFE7'
-                              : '#1A1A1E',
-                      }
-                }
-              />
-              <span className="truncate">{t.unifyTones[opt]}</span>
+              <span className="truncate">{t.eraseBgFills[opt]}</span>
             </button>
           );
         })}
@@ -318,15 +294,15 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onBrushToolChange(brushTool === 'unifyBg' ? 'none' : 'unifyBg')}
+                onClick={() => onBrushToolChange(brushTool === 'eraseBg' ? 'none' : 'eraseBg')}
                 className={`flex items-center justify-center gap-1 px-2 py-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                  brushTool === 'unifyBg'
+                  brushTool === 'eraseBg'
                     ? 'bg-[#2563EB] text-white shadow-xs'
                     : 'text-[#52525B] hover:text-[#18181B]'
                 }`}
               >
                 <PaintBucket className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{s.brushUnifyBg}</span>
+                <span className="truncate">{s.brushEraseBg}</span>
               </button>
             </div>
 
@@ -399,16 +375,16 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
             )}
 
             {/* Contextual Brush Sliders — Always immediately visible with zero scrolling */}
-            {brushTool === 'simplify' || brushTool === 'unifyBg' ? (
+            {brushTool === 'simplify' || brushTool === 'eraseBg' ? (
               <div className="space-y-3 pt-0.5">
-                {brushTool === 'unifyBg' && (
+                {brushTool === 'eraseBg' && (
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-xs font-semibold text-[#18181B]">
                         {s.unifyStrengthLabel}
                       </label>
                       <span className="text-xs font-mono tabular-nums text-[#2563EB]">
-                        {params.unifyStrength}%
+                        {params.eraseBgOpacity}%
                       </span>
                     </div>
                     <input
@@ -416,9 +392,9 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
                       min={0}
                       max={100}
                       step={2}
-                      value={params.unifyStrength}
+                      value={params.eraseBgOpacity}
                       onChange={(e) =>
-                        onParamsChange({ unifyStrength: parseInt(e.target.value, 10) })
+                        onParamsChange({ eraseBgOpacity: parseInt(e.target.value, 10) })
                       }
                       className="studio-slider w-full"
                       aria-label={s.unifyStrengthLabel}
@@ -449,7 +425,7 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
                   />
                 </div>
 
-                {brushTool === 'unifyBg' && (
+                {brushTool === 'eraseBg' && (
                   <p className="text-[11px] text-[#71717A] leading-snug">{s.bgHint}</p>
                 )}
               </div>
@@ -523,52 +499,9 @@ export const ControlSidebar: React.FC<ControlSidebarProps> = ({
 
             {/* Selective Zone Tone & Optional Soft Auto-Detect */}
             <div className="pt-3 border-t border-[#E4E2DC] space-y-2.5">
-              {(unifyBgActive || brushTool === 'unifyBg') && mode !== 'pbn' && renderUnifyToneGrid()}
+              {(unifyBgActive || brushTool === 'eraseBg') && mode !== 'pbn' && renderUnifyToneGrid()}
 
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <PaintBucket className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
-                  <span className="text-xs font-medium text-[#52525B]">{s.bgAutoToggle}</span>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={params.unifyBackground}
-                  onClick={() => onParamsChange({ unifyBackground: !params.unifyBackground })}
-                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
-                    params.unifyBackground ? 'bg-[#2563EB]' : 'bg-[#D4D1C9]'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform mt-0.5 ${
-                      params.unifyBackground ? 'translate-x-4.5' : 'translate-x-0.5'
-                    }`}
-                  />
-                </button>
-              </div>
 
-              {params.unifyBackground && (
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <label className="text-[#52525B]">{s.bgToleranceLabel}</label>
-                    <span className="font-mono tabular-nums text-[#18181B]">
-                      {params.bgTolerance}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={10}
-                    max={88}
-                    step={2}
-                    value={params.bgTolerance}
-                    onChange={(e) =>
-                      onParamsChange({ bgTolerance: parseInt(e.target.value, 10) })
-                    }
-                    className="studio-slider w-full"
-                    aria-label={s.bgToleranceLabel}
-                  />
-                </div>
-              )}
             </div>
           </div>
         )}

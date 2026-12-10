@@ -4,7 +4,7 @@ import type {
   FrameGridId,
   Locale,
   PaletteId,
-  UnifyBgTone,
+  EraseBgFill,
 } from '../engine/types';
 
 export interface Messages {
@@ -35,7 +35,11 @@ export interface Messages {
     brushSimplify: string;
     brushSimplifyHint: string;
     brushSimplifyTip: string;
-    brushUnifyBg: string;
+    brushEraseBg: string;
+    eraseBgAdd: string;
+    eraseBgRestore: string;
+    eraseBgAutoBtn: string;
+    eraseBgOpacityLabel: string;
     brushViewOnly: string;
     brushSize: string;
     detailBrushSize: string;
@@ -98,7 +102,7 @@ export interface Messages {
   palettes: Record<PaletteId, string>;
   frameGrids: Record<FrameGridId, string>;
   frameFinishes: Record<FrameFinish, string>;
-  unifyTones: Record<UnifyBgTone, string>;
+  eraseBgFills: Record<EraseBgFill, string>;
   samples: {
     aussie: { name: string; tag: string };
     black: { name: string; tag: string };
@@ -197,7 +201,11 @@ export const MESSAGES: Record<Locale, Messages> = {
       brushSimplify: 'Simplificar',
       brushSimplifyHint: 'Fondo amplio',
       brushSimplifyTip: 'Pinta sobre el fondo o zonas amplias para agruparlas en triángulos más grandes y limpios.',
-      brushUnifyBg: 'Unificar zona',
+      brushEraseBg: 'Borrar fondo',
+      eraseBgAdd: '+ Borrar',
+      eraseBgRestore: '− Restaurar',
+      eraseBgAutoBtn: 'Auto silueta',
+      eraseBgOpacityLabel: 'Intensidad de borrado',
       brushViewOnly: 'Explorar',
       brushSize: 'Tamaño',
       detailBrushSize: 'Diámetro pincel ojos',
@@ -219,8 +227,8 @@ export const MESSAGES: Record<Locale, Messages> = {
       unifyStrengthLabel: 'Intensidad de unificación',
       unifyStrengthLow: 'Suave',
       unifyStrengthHigh: '100% Liso',
-      bgFillLabel: 'Color único de la zona',
-      bgHint: 'Pinta la zona que quieras fundir a un único color limpio (usa el primer tono que toques o elige Blanco, Papel o Grafito). Pulsa Tono tocado para elegir otro color.',
+      bgFillLabel: 'Fondo tras borrar',
+      bgHint: 'Pinta sobre el fondo para borrarlo sin mover ni alterar un solo triángulo de tu mascota. Usa − Restaurar para recuperar cualquier zona o Auto silueta en 1 toque.',
       holdOriginal: 'Ver original',
       splitCompare: 'Antes / Después',
       trianglesUnit: 'triángulos',
@@ -287,11 +295,12 @@ export const MESSAGES: Record<Locale, Messages> = {
       white: 'Blanco galería',
       frameless: 'Sin marco',
     },
-    unifyTones: {
-      exterior: 'Tono tocado',
+    eraseBgFills: {
+      transparent: 'Transparente',
+      night: 'Noche',
+      black: 'Negro',
       white: 'Blanco',
-      paper: 'Papel cálido',
-      dark: 'Grafito',
+      paper: 'Papel',
     },
     samples: {
       aussie: { name: 'Pastor Australiano', tag: 'Tricolor pelo largo' },
@@ -440,7 +449,11 @@ export const MESSAGES: Record<Locale, Messages> = {
       brushSimplify: 'Simplify',
       brushSimplifyHint: 'Broad backdrop',
       brushSimplifyTip: 'Paint across broad or background areas to group them into larger, calmer geometric facets.',
-      brushUnifyBg: 'Unify zone',
+      brushEraseBg: 'Erase BG',
+      eraseBgAdd: '+ Erase',
+      eraseBgRestore: '− Restore',
+      eraseBgAutoBtn: 'Auto cutout',
+      eraseBgOpacityLabel: 'Erase opacity',
       brushViewOnly: 'Inspect',
       brushSize: 'Size',
       detailBrushSize: 'Eyes brush diameter',
@@ -462,8 +475,8 @@ export const MESSAGES: Record<Locale, Messages> = {
       unifyStrengthLabel: 'Unification strength',
       unifyStrengthLow: 'Soft',
       unifyStrengthHigh: '100% Solid',
-      bgFillLabel: 'Zone target color',
-      bgHint: 'Paint the area you want to merge into one clean color (uses the first color you touch or choose White, Paper, or Charcoal). Tap Touched tone to pick a new color.',
+      bgFillLabel: 'Backdrop fill',
+      bgHint: 'Paint over the background to erase it cleanly without shifting a single triangle on your pet. Switch to − Restore anytime or tap Auto cutout.',
       holdOriginal: 'Hold original',
       splitCompare: 'Before / After',
       trianglesUnit: 'triangles',
@@ -530,11 +543,12 @@ export const MESSAGES: Record<Locale, Messages> = {
       white: 'Gallery White',
       frameless: 'Frameless',
     },
-    unifyTones: {
-      exterior: 'Touched tone',
+    eraseBgFills: {
+      transparent: 'Transparent',
+      night: 'Night',
+      black: 'Black',
       white: 'White',
-      paper: 'Warm Paper',
-      dark: 'Charcoal',
+      paper: 'Paper',
     },
     samples: {
       aussie: { name: 'Australian Shepherd', tag: 'Tricolor long coat' },
@@ -683,7 +697,11 @@ export const MESSAGES: Record<Locale, Messages> = {
       brushSimplify: 'Simplifier',
       brushSimplifyHint: 'Arrière-plan',
       brushSimplifyTip: 'Peignez sur le fond ou les zones larges pour les regrouper en grands triangles épurés.',
-      brushUnifyBg: 'Unifier zone',
+      brushEraseBg: 'Effacer fond',
+      eraseBgAdd: '+ Effacer',
+      eraseBgRestore: '− Restaurer',
+      eraseBgAutoBtn: 'Détourage auto',
+      eraseBgOpacityLabel: 'Intensité d’effacement',
       brushViewOnly: 'Observer',
       brushSize: 'Taille',
       detailBrushSize: 'Diamètre pinceau yeux',
@@ -705,8 +723,8 @@ export const MESSAGES: Record<Locale, Messages> = {
       unifyStrengthLabel: 'Intensité d’unification',
       unifyStrengthLow: 'Doux',
       unifyStrengthHigh: '100% Uni',
-      bgFillLabel: 'Couleur unique de la zone',
-      bgHint: 'Peignez la zone à fusionner en une seule couleur propre (prend la première teinte touchée ou Blanc, Papier, Graphite). Touchez Ton touché pour rééchantillonner.',
+      bgFillLabel: 'Fond après découpe',
+      bgHint: 'Peignez sur l’arrière-plan pour l’effacer sans déplacer un seul triangle de votre animal. Utilisez − Restaurer ou Détourage auto en un geste.',
       holdOriginal: 'Voir l’original',
       splitCompare: 'Avant / Après',
       trianglesUnit: 'triangles',
@@ -773,11 +791,12 @@ export const MESSAGES: Record<Locale, Messages> = {
       white: 'Blanc galerie',
       frameless: 'Sans cadre',
     },
-    unifyTones: {
-      exterior: 'Ton touché',
+    eraseBgFills: {
+      transparent: 'Transparent',
+      night: 'Nuit',
+      black: 'Noir',
       white: 'Blanc',
-      paper: 'Papier chaud',
-      dark: 'Graphite',
+      paper: 'Papier',
     },
     samples: {
       aussie: { name: 'Berger Australien', tag: 'Tricolore poil long' },
