@@ -60,6 +60,22 @@ import {
   downloadInkSplatterStoryPng,
   InkSplatterCanvas,
 } from './components/InkSplatterCanvas';
+import {
+  buildTearMaskCanvas,
+  DisplaceTearCanvas,
+  downloadDisplaceTearPng,
+  downloadDisplaceTearStoryPng,
+} from './components/DisplaceTearCanvas';
+import {
+  downloadMotionWindPng,
+  downloadMotionWindStoryPng,
+  MotionWindCanvas,
+} from './components/MotionWindCanvas';
+import {
+  downloadRgbMatrixPng,
+  downloadRgbMatrixStoryPng,
+  RgbMatrixCanvas,
+} from './components/RgbMatrixCanvas';
 import { StudioBrushPanel } from './components/StudioBrushPanel';
 import { StudioCanvas } from './components/StudioCanvas';
 import { SAMPLE_PORTRAITS, type SamplePortrait } from './data/samples';
@@ -142,12 +158,34 @@ import {
   type InkSplatterConfig,
   type InkSplatterStyleId,
 } from './utils/inkSplatterEffect';
+import {
+  collageFocalOrigin as DEFAULT_TEAR_FOCAL,
+  createDisplaceTearEngine,
+  DEFAULT_COLLAGE_PARAMS,
+  type CollageGradeId,
+  type DisplaceCollageParams,
+} from './utils/displaceTearEngine';
+import {
+  createMotionWindEngine,
+  DEFAULT_MOTION_PARAMS,
+  sharpLeadingAnchor as DEFAULT_WIND_FOCAL,
+  type MotionGradeId,
+  type MotionShredParams,
+} from './utils/motionWindEngine';
+import {
+  createRgbMatrixEngine,
+  DEFAULT_MATRIX_PARAMS,
+  matrixOpticalAnchor as DEFAULT_MATRIX_FOCAL,
+  type MatrixGlyphSetId,
+  type MatrixPaletteId,
+  type RgbMatrixParams,
+} from './utils/rgbMatrixEngine';
 
 const BRUSH_GRID_SIZE = 128;
 const POLY_ERASE_MASK_SIZE = 256;
 const MAX_WORK_SIDE = 960;
 
-type EngineMode = 'poly' | 'dots' | 'scanline' | 'echo' | 'fluid' | 'fluted' | 'oil' | 'ink';
+type EngineMode = 'poly' | 'dots' | 'scanline' | 'echo' | 'fluid' | 'fluted' | 'oil' | 'ink' | 'tear' | 'wind' | 'matrix';
 type DockTab = 'adjust' | 'brush' | 'frames' | 'export';
 
 const ENGINE_HAS_BRUSH: Record<EngineMode, boolean> = {
@@ -159,6 +197,9 @@ const ENGINE_HAS_BRUSH: Record<EngineMode, boolean> = {
   fluted: true,
   oil: true,
   ink: false,
+  tear: true,
+  wind: true,
+  matrix: true,
 };
 
 const DEFAULT_PARAMS: StudioParams = {
@@ -964,6 +1005,384 @@ const DOT_BG_PRESETS: { color: string; labels: Record<Locale, string> }[] = [
   { color: '#ffffff', labels: { es: 'Blanco', en: 'White', fr: 'Blanc' } },
 ];
 
+const WIND_LABELS: Record<
+  Locale,
+  {
+    engineLabel: string;
+    sectionTitle: string;
+    newWind: string;
+    reset: string;
+    gradeLabel: string;
+    grades: Record<MotionGradeId, string>;
+    angle: string;
+    trailLength: string;
+    bandCount: string;
+    jaggedness: string;
+    motionBlur: string;
+    dissolveDepth: string;
+    echoSteps: string;
+    originHint: string;
+    brushAdd: string;
+    brushErase: string;
+    brushSize: string;
+    brushTransparency: string;
+    showMask: string;
+    clearMask: string;
+    brushHint: string;
+    exportHd: string;
+    exportUltra: string;
+  }
+> = {
+  es: {
+    engineLabel: 'Viento',
+    sectionTitle: 'Viento · Arrastre Cinético',
+    newWind: 'Nueva ráfaga',
+    reset: 'Restablecer',
+    gradeLabel: 'Acabado cromático',
+    grades: {
+      'editorial-cool': 'Editorial',
+      original: 'Original',
+      'silver-noir': 'Noir B&N',
+    },
+    angle: 'Dirección del viento',
+    trailLength: 'Longitud de estela',
+    bandCount: 'Bandas de viento',
+    jaggedness: 'Irregularidad',
+    motionBlur: 'Desenfoque cinético',
+    dissolveDepth: 'Profundidad disolución',
+    echoSteps: 'Ecos pictóricos',
+    originHint: 'Toca o arrastra el lienzo para fijar el borde nítido',
+    brushAdd: '+ Proteger foto',
+    brushErase: '− Borrar zona',
+    brushSize: 'Tamaño pincel',
+    brushTransparency: 'Fuerza de protección',
+    showMask: 'Ver máscara',
+    clearMask: 'Limpiar máscara',
+    brushHint: 'Pinta sobre ojos o perfil para mantenerlos nítidos frente al viento.',
+    exportHd: 'Descargar PNG HD 2x (Viento)',
+    exportUltra: 'Descargar PNG Ultra 3x',
+  },
+  en: {
+    engineLabel: 'Wind',
+    sectionTitle: 'Wind · Kinetic Shred',
+    newWind: 'New gust',
+    reset: 'Reset',
+    gradeLabel: 'Color grade',
+    grades: {
+      'editorial-cool': 'Editorial',
+      original: 'Original',
+      'silver-noir': 'Noir B&W',
+    },
+    angle: 'Wind angle',
+    trailLength: 'Trail length',
+    bandCount: 'Wind bands',
+    jaggedness: 'Gust jaggedness',
+    motionBlur: 'Shutter blur',
+    dissolveDepth: 'Dissolve depth',
+    echoSteps: 'Echo steps',
+    originHint: 'Tap or drag on the canvas to anchor the sharp leading edge',
+    brushAdd: '+ Protect photo',
+    brushErase: '− Erase mask',
+    brushSize: 'Brush size',
+    brushTransparency: 'Protection strength',
+    showMask: 'Show mask',
+    clearMask: 'Clear mask',
+    brushHint: 'Paint over eyes or front profile to keep them razor sharp.',
+    exportHd: 'Download HD 2x PNG (Wind)',
+    exportUltra: 'Download Ultra 3x PNG',
+  },
+  fr: {
+    engineLabel: 'Vent',
+    sectionTitle: 'Vent · Traînée Cinétique',
+    newWind: 'Nouvelle rafale',
+    reset: 'Réinitialiser',
+    gradeLabel: 'Rendu couleur',
+    grades: {
+      'editorial-cool': 'Éditorial',
+      original: 'Original',
+      'silver-noir': 'Noir N&B',
+    },
+    angle: 'Angle du vent',
+    trailLength: 'Longueur de traînée',
+    bandCount: 'Bandes de vent',
+    jaggedness: 'Irrégularité',
+    motionBlur: 'Flou cinétique',
+    dissolveDepth: 'Profondeur dissolution',
+    echoSteps: 'Échos picturaux',
+    originHint: 'Touchez ou glissez pour fixer le bord net',
+    brushAdd: '+ Protéger photo',
+    brushErase: '− Effacer zone',
+    brushSize: 'Taille pinceau',
+    brushTransparency: 'Force de protection',
+    showMask: 'Voir masque',
+    clearMask: 'Effacer masque',
+    brushHint: 'Peignez sur les yeux ou le profil pour les garder nets.',
+    exportHd: 'Télécharger PNG HD 2x (Vent)',
+    exportUltra: 'Télécharger PNG Ultra 3x',
+  },
+};
+
+const MATRIX_LABELS: Record<
+  Locale,
+  {
+    engineLabel: string;
+    sectionTitle: string;
+    newSeed: string;
+    reset: string;
+    paletteLabel: string;
+    palettes: Record<MatrixPaletteId, string>;
+    glyphSetLabel: string;
+    glyphSets: Record<MatrixGlyphSetId, string>;
+    cellDensity: string;
+    chromaSpread: string;
+    glyphContrast: string;
+    shadowCutoff: string;
+    ditherBreakup: string;
+    phosphorGlow: string;
+    gridLines: string;
+    vignetteHud: string;
+    originHint: string;
+    brushAdd: string;
+    brushErase: string;
+    brushSize: string;
+    brushTransparency: string;
+    showMask: string;
+    clearMask: string;
+    brushHint: string;
+    exportHd: string;
+    exportUltra: string;
+  }
+> = {
+  es: {
+    engineLabel: 'Matriz',
+    sectionTitle: 'Matriz · Subpíxel RGB',
+    newSeed: 'Nueva trama',
+    reset: 'Restablecer',
+    paletteLabel: 'Paleta CRT / LED',
+    palettes: {
+      'rgb-split': 'RGB Split',
+      'photo-rgb': 'Foto RGB',
+      'thermal-crt': 'Térmica',
+      'acid-mono': 'Ácido Mono',
+    },
+    glyphSetLabel: 'Micro-glifos',
+    glyphSets: {
+      'micro-tech': 'Micro Tech',
+      'ascii-dense': 'Glifo Denso',
+      'dots-only': 'Puntos LED',
+    },
+    cellDensity: 'Densidad de celdas',
+    chromaSpread: 'Dispersión RGB',
+    glyphContrast: 'Contraste de glifos',
+    shadowCutoff: 'Corte de negro',
+    ditherBreakup: 'Trama dither',
+    phosphorGlow: 'Brillo fósforo',
+    gridLines: 'Rejilla CRT',
+    vignetteHud: 'Viñeta & HUD',
+    originHint: 'Toca o arrastra el lienzo para mover el centro óptico RGB',
+    brushAdd: '+ Proteger foto',
+    brushErase: '− Borrar zona',
+    brushSize: 'Tamaño pincel',
+    brushTransparency: 'Fuerza de protección',
+    showMask: 'Ver máscara',
+    clearMask: 'Limpiar máscara',
+    brushHint: 'Pinta sobre ojos o detalles para revelar la fotografía original.',
+    exportHd: 'Descargar PNG HD 2x (Matriz)',
+    exportUltra: 'Descargar PNG Ultra 3x',
+  },
+  en: {
+    engineLabel: 'Matrix',
+    sectionTitle: 'Matrix · RGB Subpixel',
+    newSeed: 'New matrix',
+    reset: 'Reset',
+    paletteLabel: 'CRT / LED palette',
+    palettes: {
+      'rgb-split': 'RGB Split',
+      'photo-rgb': 'Photo RGB',
+      'thermal-crt': 'Thermal',
+      'acid-mono': 'Acid Mono',
+    },
+    glyphSetLabel: 'Micro-glyphs',
+    glyphSets: {
+      'micro-tech': 'Micro Tech',
+      'ascii-dense': 'Dense Glyph',
+      'dots-only': 'Pixel Dots',
+    },
+    cellDensity: 'Cell density',
+    chromaSpread: 'Chroma spread',
+    glyphContrast: 'Glyph contrast',
+    shadowCutoff: 'Shadow void',
+    ditherBreakup: 'Dither breakup',
+    phosphorGlow: 'Phosphor glow',
+    gridLines: 'CRT grid lines',
+    vignetteHud: 'Vignette & HUD',
+    originHint: 'Tap or drag on the canvas to move the RGB optical center',
+    brushAdd: '+ Protect photo',
+    brushErase: '− Erase mask',
+    brushSize: 'Brush size',
+    brushTransparency: 'Protection strength',
+    showMask: 'Show mask',
+    clearMask: 'Clear mask',
+    brushHint: 'Paint over eyes or details to reveal the original photo.',
+    exportHd: 'Download HD 2x PNG (Matrix)',
+    exportUltra: 'Download Ultra 3x PNG',
+  },
+  fr: {
+    engineLabel: 'Matrice',
+    sectionTitle: 'Matrice · Sous-pixel RGB',
+    newSeed: 'Nouvelle trame',
+    reset: 'Réinitialiser',
+    paletteLabel: 'Palette CRT / LED',
+    palettes: {
+      'rgb-split': 'RGB Split',
+      'photo-rgb': 'Photo RGB',
+      'thermal-crt': 'Thermique',
+      'acid-mono': 'Acide Mono',
+    },
+    glyphSetLabel: 'Micro-glyphes',
+    glyphSets: {
+      'micro-tech': 'Micro Tech',
+      'ascii-dense': 'Glyphe Dense',
+      'dots-only': 'Points LED',
+    },
+    cellDensity: 'Densité cellules',
+    chromaSpread: 'Dispersion RGB',
+    glyphContrast: 'Contraste glyphes',
+    shadowCutoff: 'Seuil noir',
+    ditherBreakup: 'Tramage dither',
+    phosphorGlow: 'Lueur phosphore',
+    gridLines: 'Grille CRT',
+    vignetteHud: 'Vignette & HUD',
+    originHint: 'Touchez ou glissez pour déplacer le centre optique RGB',
+    brushAdd: '+ Protéger photo',
+    brushErase: '− Effacer zone',
+    brushSize: 'Taille pinceau',
+    brushTransparency: 'Force de protection',
+    showMask: 'Voir masque',
+    clearMask: 'Effacer masque',
+    brushHint: 'Peignez sur les yeux ou détails pour révéler la photo.',
+    exportHd: 'Télécharger PNG HD 2x (Matrice)',
+    exportUltra: 'Télécharger PNG Ultra 3x',
+  },
+};
+
+const TEAR_LABELS: Record<
+  Locale,
+  {
+    engineLabel: string;
+    sectionTitle: string;
+    newTear: string;
+    reset: string;
+    gradeLabel: string;
+    grades: Record<CollageGradeId, string>;
+    displaceAmount: string;
+    tearScale: string;
+    echoFragments: string;
+    edgeStretch: string;
+    smearCream: string;
+    whitePeel: string;
+    inkEdges: string;
+    originHint: string;
+    brushAdd: string;
+    brushErase: string;
+    brushSize: string;
+    brushTransparency: string;
+    showMask: string;
+    clearMask: string;
+    brushHint: string;
+    exportHd: string;
+    exportUltra: string;
+  }
+> = {
+  es: {
+    engineLabel: 'Rasgado',
+    sectionTitle: 'Rasgado · Collage Acrílico',
+    newTear: 'Nuevo rasgado',
+    reset: 'Restablecer',
+    gradeLabel: 'Acabado de placa',
+    grades: {
+      'silver-bw': 'Plata B&N',
+      'warm-plate': 'Barita Cálida',
+      'original-color': 'Color',
+    },
+    displaceAmount: 'Desplazamiento',
+    tearScale: 'Escala de rasgado',
+    echoFragments: 'Fragmentos eco',
+    edgeStretch: 'Estirado superior',
+    smearCream: 'Crema porcelana',
+    whitePeel: 'Gesso blanco',
+    inkEdges: 'Bordes de tinta',
+    originHint: 'Toca o arrastra el lienzo para mover el punto focal',
+    brushAdd: '+ Proteger foto',
+    brushErase: '− Borrar zona',
+    brushSize: 'Tamaño pincel',
+    brushTransparency: 'Fuerza de protección',
+    showMask: 'Ver máscara',
+    clearMask: 'Limpiar máscara',
+    brushHint: 'Pinta sobre ojos o detalles para mantener la foto intacta bajo el rasgado.',
+    exportHd: 'Descargar PNG HD 2x (Rasgado)',
+    exportUltra: 'Descargar PNG Ultra 3x',
+  },
+  en: {
+    engineLabel: 'Tear',
+    sectionTitle: 'Tear · Acrylic Collage',
+    newTear: 'New tear',
+    reset: 'Reset',
+    gradeLabel: 'Plate grade',
+    grades: {
+      'silver-bw': 'Silver B&W',
+      'warm-plate': 'Warm Plate',
+      'original-color': 'Color',
+    },
+    displaceAmount: 'Displace amount',
+    tearScale: 'Tear scale',
+    echoFragments: 'Echo fragments',
+    edgeStretch: 'Top edge stretch',
+    smearCream: 'Porcelain smear',
+    whitePeel: 'White gesso peel',
+    inkEdges: 'Ink fracture edges',
+    originHint: 'Tap or drag on the canvas to move the focal point',
+    brushAdd: '+ Protect photo',
+    brushErase: '− Erase mask',
+    brushSize: 'Brush size',
+    brushTransparency: 'Protection strength',
+    showMask: 'Show mask',
+    clearMask: 'Clear mask',
+    brushHint: 'Paint over eyes or key details to keep the original photo intact.',
+    exportHd: 'Download HD 2x PNG (Tear)',
+    exportUltra: 'Download Ultra 3x PNG',
+  },
+  fr: {
+    engineLabel: 'Déchirure',
+    sectionTitle: 'Déchirure · Collage Acrylique',
+    newTear: 'Nouveau déchirement',
+    reset: 'Réinitialiser',
+    gradeLabel: 'Finition plaque',
+    grades: {
+      'silver-bw': 'Argent N&B',
+      'warm-plate': 'Baryté Chaud',
+      'original-color': 'Couleur',
+    },
+    displaceAmount: 'Déplacement',
+    tearScale: 'Échelle déchirure',
+    echoFragments: 'Fragments écho',
+    edgeStretch: 'Étirage supérieur',
+    smearCream: 'Crème porcelaine',
+    whitePeel: 'Gesso blanc',
+    inkEdges: 'Bords d’encre',
+    originHint: 'Touchez ou glissez sur la toile pour déplacer le point focal',
+    brushAdd: '+ Protéger photo',
+    brushErase: '− Effacer zone',
+    brushSize: 'Taille pinceau',
+    brushTransparency: 'Force de protection',
+    showMask: 'Voir masque',
+    clearMask: 'Effacer masque',
+    brushHint: 'Peignez sur les yeux ou détails pour garder la photo intacte.',
+    exportHd: 'Télécharger PNG HD 2x (Déchirure)',
+    exportUltra: 'Télécharger PNG Ultra 3x',
+  },
+};
+
 const INK_LABELS: Record<
   Locale,
   {
@@ -1369,6 +1788,9 @@ export default function App() {
   const oilText = OIL_LABELS[locale];
   const fluidText = FLUID_LABELS[locale];
   const inkText = INK_LABELS[locale];
+  const tearText = TEAR_LABELS[locale];
+  const windText = WIND_LABELS[locale];
+  const matrixText = MATRIX_LABELS[locale];
   const uiText =
     locale === 'en'
       ? {
@@ -1407,6 +1829,12 @@ export default function App() {
             oilPalette: 'Palette & Mood',
             inkWash: 'Ink Wash',
             inkSplatter: 'Splatter',
+            tearDisplace: 'Displace & Tear',
+            tearFinish: 'Plate & Paint',
+            windMotion: 'Wind & Gust',
+            windOptics: 'Blur & Grade',
+            matrixGrid: 'RGB & Glyphs',
+            matrixCrt: 'CRT & Glow',
           },
         }
       : locale === 'fr'
@@ -1446,6 +1874,12 @@ export default function App() {
               oilPalette: 'Palette & Ambiance',
               inkWash: 'Lavis',
               inkSplatter: 'Éclaboussure',
+              tearDisplace: 'Déchirure',
+              tearFinish: 'Plaque & Peinture',
+              windMotion: 'Vent & Rafale',
+              windOptics: 'Flou & Rendu',
+              matrixGrid: 'RGB & Glyphes',
+              matrixCrt: 'CRT & Lueur',
             },
           }
         : {
@@ -1484,6 +1918,12 @@ export default function App() {
               oilPalette: 'Paleta y Luz',
               inkWash: 'Lavado',
               inkSplatter: 'Salpicadura',
+              tearDisplace: 'Rasgado',
+              tearFinish: 'Placa y Pintura',
+              windMotion: 'Viento y Ráfaga',
+              windOptics: 'Desenfoque y Color',
+              matrixGrid: 'RGB y Glifos',
+              matrixCrt: 'CRT y Brillo',
             },
           };
 
@@ -1518,6 +1958,36 @@ export default function App() {
   const [oilSubTab, setOilSubTab] = useState<'strokes' | 'palette'>('strokes');
   const [inkSubTab, setInkSubTab] = useState<'wash' | 'splatter'>('wash');
   const [inkConfig, setInkConfig] = useState<InkSplatterConfig>(INK_SPLATTER_CONFIG);
+  const [tearSubTab, setTearSubTab] = useState<'tear' | 'finish'>('tear');
+  const [tearParams, setTearParams] = useState<DisplaceCollageParams>(DEFAULT_COLLAGE_PARAMS);
+  const [tearFocalOrigin, setTearFocalOrigin] = useState<{ x: number; y: number }>(DEFAULT_TEAR_FOCAL);
+  const tearMaskRef = useRef<Float32Array>(new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE));
+  const [tearMaskVersion, setTearMaskVersion] = useState<number>(0);
+  const [tearUndoStack, setTearUndoStack] = useState<Float32Array[]>([]);
+  const [tearBrushPolarity, setTearBrushPolarity] = useState<BrushPolarity>('add');
+  const [tearBrushSize, setTearBrushSize] = useState<number>(0.08);
+  const [tearBrushTransparency, setTearBrushTransparency] = useState<number>(0.95);
+  const [tearShowMask, setTearShowMask] = useState<boolean>(false);
+  const [windSubTab, setWindSubTab] = useState<'motion' | 'optics'>('motion');
+  const [windParams, setWindParams] = useState<MotionShredParams>(DEFAULT_MOTION_PARAMS);
+  const [windFocalOrigin, setWindFocalOrigin] = useState<{ x: number; y: number }>(DEFAULT_WIND_FOCAL);
+  const windMaskRef = useRef<Float32Array>(new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE));
+  const [windMaskVersion, setWindMaskVersion] = useState<number>(0);
+  const [windUndoStack, setWindUndoStack] = useState<Float32Array[]>([]);
+  const [windBrushPolarity, setWindBrushPolarity] = useState<BrushPolarity>('add');
+  const [windBrushSize, setWindBrushSize] = useState<number>(0.08);
+  const [windBrushTransparency, setWindBrushTransparency] = useState<number>(0.95);
+  const [windShowMask, setWindShowMask] = useState<boolean>(false);
+  const [matrixSubTab, setMatrixSubTab] = useState<'grid' | 'crt'>('grid');
+  const [matrixParams, setMatrixParams] = useState<RgbMatrixParams>(DEFAULT_MATRIX_PARAMS);
+  const [matrixFocalOrigin, setMatrixFocalOrigin] = useState<{ x: number; y: number }>(DEFAULT_MATRIX_FOCAL);
+  const matrixMaskRef = useRef<Float32Array>(new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE));
+  const [matrixMaskVersion, setMatrixMaskVersion] = useState<number>(0);
+  const [matrixUndoStack, setMatrixUndoStack] = useState<Float32Array[]>([]);
+  const [matrixBrushPolarity, setMatrixBrushPolarity] = useState<BrushPolarity>('add');
+  const [matrixBrushSize, setMatrixBrushSize] = useState<number>(0.08);
+  const [matrixBrushTransparency, setMatrixBrushTransparency] = useState<number>(0.95);
+  const [matrixShowMask, setMatrixShowMask] = useState<boolean>(false);
   const dockScrollRef = useRef<HTMLDivElement | null>(null);
   const [echoOptions, setEchoOptions] = useState<typeof DEFAULT_ECHO_OPTIONS>(DEFAULT_ECHO_OPTIONS);
   const [fluidOptions, setFluidOptions] =
@@ -1664,6 +2134,21 @@ export default function App() {
     setInkConfig((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  const handleTearParamsChange = useCallback((patch: Partial<DisplaceCollageParams>) => {
+    setTearParams((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleWindParamsChange = useCallback((patch: Partial<MotionShredParams>) => {
+    setWindParams((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleMatrixParamsChange = useCallback((patch: Partial<RgbMatrixParams>) => {
+    setMatrixParams((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const pendingTearUndoRef = useRef<Float32Array | null>(null);
+  const pendingWindUndoRef = useRef<Float32Array | null>(null);
+  const pendingMatrixUndoRef = useRef<Float32Array | null>(null);
   const pendingOilUndoRef = useRef<Float32Array | null>(null);
   const pendingFlutedUndoRef = useRef<Float32Array | null>(null);
   const pendingFluidUndoRef = useRef<Float32Array | null>(null);
@@ -1671,6 +2156,90 @@ export default function App() {
     brush: Float32Array;
     eraseMask: Float32Array;
   } | null>(null);
+
+  const handleTearBrushStrokeStart = useCallback(() => {
+    pendingTearUndoRef.current = new Float32Array(tearMaskRef.current);
+  }, []);
+
+  const handleTearBrushStrokeEnd = useCallback(() => {
+    const snapshot = pendingTearUndoRef.current;
+    pendingTearUndoRef.current = null;
+    if (snapshot) {
+      setTearUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    }
+    setTearMaskVersion((v) => v + 1);
+  }, []);
+
+  const handleUndoTearMask = useCallback(() => {
+    if (tearUndoStack.length === 0) return;
+    const prevMask = tearUndoStack[tearUndoStack.length - 1];
+    tearMaskRef.current = new Float32Array(prevMask);
+    setTearUndoStack((prev) => prev.slice(0, -1));
+    setTearMaskVersion((v) => v + 1);
+  }, [tearUndoStack]);
+
+  const handleClearTearMask = useCallback(() => {
+    const snapshot = new Float32Array(tearMaskRef.current);
+    setTearUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    tearMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+    setTearMaskVersion((v) => v + 1);
+  }, []);
+
+  const handleWindBrushStrokeStart = useCallback(() => {
+    pendingWindUndoRef.current = new Float32Array(windMaskRef.current);
+  }, []);
+
+  const handleWindBrushStrokeEnd = useCallback(() => {
+    const snapshot = pendingWindUndoRef.current;
+    pendingWindUndoRef.current = null;
+    if (snapshot) {
+      setWindUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    }
+    setWindMaskVersion((v) => v + 1);
+  }, []);
+
+  const handleUndoWindMask = useCallback(() => {
+    if (windUndoStack.length === 0) return;
+    const prevMask = windUndoStack[windUndoStack.length - 1];
+    windMaskRef.current = new Float32Array(prevMask);
+    setWindUndoStack((prev) => prev.slice(0, -1));
+    setWindMaskVersion((v) => v + 1);
+  }, [windUndoStack]);
+
+  const handleClearWindMask = useCallback(() => {
+    const snapshot = new Float32Array(windMaskRef.current);
+    setWindUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    windMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+    setWindMaskVersion((v) => v + 1);
+  }, []);
+
+  const handleMatrixBrushStrokeStart = useCallback(() => {
+    pendingMatrixUndoRef.current = new Float32Array(matrixMaskRef.current);
+  }, []);
+
+  const handleMatrixBrushStrokeEnd = useCallback(() => {
+    const snapshot = pendingMatrixUndoRef.current;
+    pendingMatrixUndoRef.current = null;
+    if (snapshot) {
+      setMatrixUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    }
+    setMatrixMaskVersion((v) => v + 1);
+  }, []);
+
+  const handleUndoMatrixMask = useCallback(() => {
+    if (matrixUndoStack.length === 0) return;
+    const prevMask = matrixUndoStack[matrixUndoStack.length - 1];
+    matrixMaskRef.current = new Float32Array(prevMask);
+    setMatrixUndoStack((prev) => prev.slice(0, -1));
+    setMatrixMaskVersion((v) => v + 1);
+  }, [matrixUndoStack]);
+
+  const handleClearMatrixMask = useCallback(() => {
+    const snapshot = new Float32Array(matrixMaskRef.current);
+    setMatrixUndoStack((prev) => [...prev.slice(-14), snapshot]);
+    matrixMaskRef.current = new Float32Array(BRUSH_GRID_SIZE * BRUSH_GRID_SIZE);
+    setMatrixMaskVersion((v) => v + 1);
+  }, []);
 
   const handleOilBrushStrokeStart = useCallback(() => {
     pendingOilUndoRef.current = new Float32Array(oilDetailMaskRef.current);
@@ -1976,6 +2545,51 @@ export default function App() {
         }
         return;
       }
+      if (engineMode === 'tear') {
+        if (loadedImage) {
+          const { canvas: maskCanvas, hasMask } = buildTearMaskCanvas(
+            tearMaskRef.current,
+            BRUSH_GRID_SIZE,
+            tearBrushTransparency
+          );
+          const engine = createDisplaceTearEngine();
+          engine.render(masterCanvas, loadedImage, tearParams, tearFocalOrigin, {
+            transparencyMaskCanvas: maskCanvas,
+            hasTransparencyMask: hasMask,
+          });
+        }
+        return;
+      }
+      if (engineMode === 'wind') {
+        if (loadedImage) {
+          const { canvas: maskCanvas, hasMask } = buildTearMaskCanvas(
+            windMaskRef.current,
+            BRUSH_GRID_SIZE,
+            windBrushTransparency
+          );
+          const engine = createMotionWindEngine();
+          engine.render(masterCanvas, loadedImage, windParams, windFocalOrigin, {
+            transparencyMaskCanvas: maskCanvas,
+            hasTransparencyMask: hasMask,
+          });
+        }
+        return;
+      }
+      if (engineMode === 'matrix') {
+        if (loadedImage) {
+          const { canvas: maskCanvas, hasMask } = buildTearMaskCanvas(
+            matrixMaskRef.current,
+            BRUSH_GRID_SIZE,
+            matrixBrushTransparency
+          );
+          const engine = createRgbMatrixEngine();
+          engine.render(masterCanvas, loadedImage, matrixParams, matrixFocalOrigin, {
+            transparencyMaskCanvas: maskCanvas,
+            hasTransparencyMask: hasMask,
+          });
+        }
+        return;
+      }
       const ctx = masterCanvas.getContext('2d');
       if (!ctx || triangles.length === 0) return;
       renderTrianglesToCanvas(ctx, masterCanvas.width, masterCanvas.height, {
@@ -2007,6 +2621,18 @@ export default function App() {
       oilMaskVersion,
       oilBrushTransparency,
       inkConfig,
+      tearParams,
+      tearFocalOrigin,
+      tearMaskVersion,
+      tearBrushTransparency,
+      windParams,
+      windFocalOrigin,
+      windMaskVersion,
+      windBrushTransparency,
+      matrixParams,
+      matrixFocalOrigin,
+      matrixMaskVersion,
+      matrixBrushTransparency,
       triangles,
       workWidth,
       workHeight,
@@ -2532,7 +3158,7 @@ export default function App() {
                 <div>
                   <h1 className="text-lg font-bold tracking-tight text-white">PopPet Studio</h1>
                   <p className="text-[11px] text-[#9aa2b8]">
-                    Poly · {dotText.engineLabel} · {scanText.engineLabel} · {echoText.engineLabel} · {fluidText.engineLabel} · {flutedText.engineLabel} · {oilText.engineLabel} · {inkText.engineLabel}
+                    Poly · {dotText.engineLabel} · {scanText.engineLabel} · {echoText.engineLabel} · {fluidText.engineLabel} · {flutedText.engineLabel} · {oilText.engineLabel} · {inkText.engineLabel} · {tearText.engineLabel} · {windText.engineLabel} · {matrixText.engineLabel}
                   </p>
                 </div>
               </div>
@@ -2636,13 +3262,19 @@ export default function App() {
                             ? `${oilConfig.strokeScale.toFixed(2)}× · #${oilConfig.seed}`
                             : engineMode === 'ink'
                               ? `${inkText.mediums[inkConfig.medium]} · #${inkConfig.seed}`
-                              : `${triangles.length.toLocaleString()} Δ${polyStyle === 'pbn' ? ' · PBN' : ''}`}
+                              : engineMode === 'tear'
+                                ? `${tearText.grades[tearParams.grade]} · ${tearParams.displaceAmount}px`
+                                : engineMode === 'wind'
+                                  ? `${windText.grades[windParams.grade]} · ${windParams.trailLength}px`
+                                  : engineMode === 'matrix'
+                                    ? `${matrixText.palettes[matrixParams.palette]} · ${matrixParams.cellDensity}×`
+                                    : `${triangles.length.toLocaleString()} Δ${polyStyle === 'pbn' ? ' · PBN' : ''}`}
               </span>
             </div>
 
             {/* Center: 7 Studio Engines inline on wide Desktop (xl+) */}
             <div className="hidden xl:flex items-center gap-0.5 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b] min-w-0 overflow-x-auto no-scrollbar">
-              {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted', 'oil', 'ink'] as EngineMode[]).map((mKey) => {
+              {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted', 'oil', 'ink', 'tear', 'wind', 'matrix'] as EngineMode[]).map((mKey) => {
                 const label =
                   mKey === 'poly'
                     ? 'Poly'
@@ -2658,7 +3290,13 @@ export default function App() {
                               ? flutedText.engineLabel
                               : mKey === 'oil'
                                 ? oilText.engineLabel
-                                : inkText.engineLabel;
+                                : mKey === 'ink'
+                                  ? inkText.engineLabel
+                                  : mKey === 'tear'
+                                    ? tearText.engineLabel
+                                    : mKey === 'wind'
+                                      ? windText.engineLabel
+                                      : matrixText.engineLabel;
                 const active = engineMode === mKey;
                 return (
                   <button
@@ -2742,7 +3380,7 @@ export default function App() {
 
           {/* Row 2 on Phone & Tablet (< xl): Full-width centered touch engine rail */}
           <div className="xl:hidden px-2 py-1.5 bg-[#0b0d13] border-t border-[#2b334b]/80 flex items-center md:justify-center gap-1 overflow-x-auto no-scrollbar">
-            {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted', 'oil', 'ink'] as EngineMode[]).map((mKey) => {
+            {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted', 'oil', 'ink', 'tear', 'wind', 'matrix'] as EngineMode[]).map((mKey) => {
               const label =
                 mKey === 'poly'
                   ? 'Poly'
@@ -2758,7 +3396,13 @@ export default function App() {
                             ? flutedText.engineLabel
                             : mKey === 'oil'
                               ? oilText.engineLabel
-                              : inkText.engineLabel;
+                              : mKey === 'ink'
+                                ? inkText.engineLabel
+                                : mKey === 'tear'
+                                  ? tearText.engineLabel
+                                  : mKey === 'wind'
+                                    ? windText.engineLabel
+                                    : matrixText.engineLabel;
               const active = engineMode === mKey;
               return (
                 <button
@@ -2937,6 +3581,81 @@ export default function App() {
                 onFileDrop={handleFileUpload}
                 dropHintText={s.dropHint}
               />
+            ) : engineMode === 'tear' ? (
+              <DisplaceTearCanvas
+                sourceImage={loadedImage}
+                workWidth={workWidth}
+                workHeight={workHeight}
+                params={tearParams}
+                focalOrigin={tearFocalOrigin}
+                onFocalOriginChange={setTearFocalOrigin}
+                transparencyMaskRef={tearMaskRef}
+                maskSize={BRUSH_GRID_SIZE}
+                maskVersion={tearMaskVersion}
+                brushActive={dockTab === 'brush' && !frameView}
+                brushPolarity={tearBrushPolarity}
+                brushRadiusNorm={tearBrushSize}
+                brushTransparency={tearBrushTransparency}
+                showMask={tearShowMask}
+                onBrushStrokeStart={handleTearBrushStrokeStart}
+                onBrushStrokeEnd={handleTearBrushStrokeEnd}
+                showOriginal={showOriginal}
+                splitCompare={splitCompare}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                onFileDrop={handleFileUpload}
+                dropHintText={s.dropHint}
+              />
+            ) : engineMode === 'wind' ? (
+              <MotionWindCanvas
+                sourceImage={loadedImage}
+                workWidth={workWidth}
+                workHeight={workHeight}
+                params={windParams}
+                focalOrigin={windFocalOrigin}
+                onFocalOriginChange={setWindFocalOrigin}
+                transparencyMaskRef={windMaskRef}
+                maskSize={BRUSH_GRID_SIZE}
+                maskVersion={windMaskVersion}
+                brushActive={dockTab === 'brush' && !frameView}
+                brushPolarity={windBrushPolarity}
+                brushRadiusNorm={windBrushSize}
+                brushTransparency={windBrushTransparency}
+                showMask={windShowMask}
+                onBrushStrokeStart={handleWindBrushStrokeStart}
+                onBrushStrokeEnd={handleWindBrushStrokeEnd}
+                showOriginal={showOriginal}
+                splitCompare={splitCompare}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                onFileDrop={handleFileUpload}
+                dropHintText={s.dropHint}
+              />
+            ) : engineMode === 'matrix' ? (
+              <RgbMatrixCanvas
+                sourceImage={loadedImage}
+                workWidth={workWidth}
+                workHeight={workHeight}
+                params={matrixParams}
+                focalOrigin={matrixFocalOrigin}
+                onFocalOriginChange={setMatrixFocalOrigin}
+                transparencyMaskRef={matrixMaskRef}
+                maskSize={BRUSH_GRID_SIZE}
+                maskVersion={matrixMaskVersion}
+                brushActive={dockTab === 'brush' && !frameView}
+                brushPolarity={matrixBrushPolarity}
+                brushRadiusNorm={matrixBrushSize}
+                brushTransparency={matrixBrushTransparency}
+                showMask={matrixShowMask}
+                onBrushStrokeStart={handleMatrixBrushStrokeStart}
+                onBrushStrokeEnd={handleMatrixBrushStrokeEnd}
+                showOriginal={showOriginal}
+                splitCompare={splitCompare}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                onFileDrop={handleFileUpload}
+                dropHintText={s.dropHint}
+              />
             ) : (
               <StudioCanvas
                 triangles={triangles}
@@ -2995,7 +3714,13 @@ export default function App() {
                             ? `${imageLabel} · ${oilText.palettes[oilConfig.palette]} · ${oilConfig.strokeScale.toFixed(2)}×`
                             : engineMode === 'ink'
                               ? `${imageLabel} · ${inkText.mediums[inkConfig.medium]} · ${Math.round(inkConfig.splatterDensity * 100)}%`
-                              : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}${
+                              : engineMode === 'tear'
+                                ? `${imageLabel} · ${tearText.grades[tearParams.grade]} · ${tearParams.displaceAmount}px`
+                                : engineMode === 'wind'
+                                  ? `${imageLabel} · ${windText.grades[windParams.grade]} · ${windParams.trailLength}px`
+                                  : engineMode === 'matrix'
+                                    ? `${imageLabel} · ${matrixText.palettes[matrixParams.palette]} · ${matrixParams.cellDensity}×`
+                                    : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}${
                           polyStyle === 'pbn' ? ` · PBN (${params.pbnColors})` : ''
                         }`}
               </span>
@@ -3090,6 +3815,737 @@ export default function App() {
         {/* Scrollable Dock Content (centered max-w-2xl in tablet portrait for clean ergonomics) */}
         <div ref={dockScrollRef} className="flex-1 overflow-y-auto p-2.5 sm:p-3">
           <div className="md:max-w-2xl md:mx-auto lg:max-w-none space-y-2.5">
+          {dockTab === 'adjust' && engineMode === 'wind' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {windText.sectionTitle}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleWindParamsChange({ seed: ((windParams.seed + 13) % 99) + 1 })
+                    }
+                    className="px-2 py-1 rounded-md bg-[#1f3b60] border border-[#5fa4f9]/70 text-[10px] font-semibold text-white hover:bg-[#264a78] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {windText.newWind}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWindParams(DEFAULT_MOTION_PARAMS);
+                      setWindFocalOrigin(DEFAULT_WIND_FOCAL);
+                      setWindBrushTransparency(0.95);
+                      handleClearWindMask();
+                    }}
+                    className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                  >
+                    {windText.reset}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+                <button
+                  type="button"
+                  onClick={() => setWindSubTab('motion')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    windSubTab === 'motion'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.windMotion}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWindSubTab('optics')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    windSubTab === 'optics'
+                      ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.windOptics}
+                </button>
+              </div>
+
+              {windSubTab === 'motion' ? (
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-white font-semibold">{windText.trailLength}</span>
+                      <span className="font-mono-num text-[#5fa4f9]">{windParams.trailLength}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={20}
+                      max={260}
+                      step={2}
+                      value={windParams.trailLength}
+                      onChange={(e) =>
+                        handleWindParamsChange({ trailLength: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{windText.angle}</span>
+                      <span className="font-mono-num text-white">{windParams.angle}°</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={360}
+                      step={1}
+                      value={windParams.angle}
+                      onChange={(e) =>
+                        handleWindParamsChange({ angle: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{windText.bandCount}</span>
+                      <span className="font-mono-num text-white">{windParams.bandCount}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={12}
+                      max={85}
+                      step={1}
+                      value={windParams.bandCount}
+                      onChange={(e) =>
+                        handleWindParamsChange({ bandCount: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{windText.jaggedness}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(windParams.jaggedness * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={windParams.jaggedness}
+                      onChange={(e) =>
+                        handleWindParamsChange({ jaggedness: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="text-[10.5px] text-[#9aa2b8] flex items-center justify-between px-2 py-1.5 rounded-lg bg-[#141822] border border-[#2b334b]/80">
+                    <span>{windText.originHint}</span>
+                    <span className="font-mono-num text-[#5fa4f9] shrink-0 ml-2">
+                      {Math.round(windFocalOrigin.x * 100)}%, {Math.round(windFocalOrigin.y * 100)}%
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] text-[#9aa2b8] block">{windText.gradeLabel}</span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(['editorial-cool', 'original', 'silver-noir'] as MotionGradeId[]).map((gr) => {
+                        const active = windParams.grade === gr;
+                        return (
+                          <button
+                            key={gr}
+                            type="button"
+                            onClick={() => handleWindParamsChange({ grade: gr })}
+                            className={`px-2 py-2 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#5a3c14] border-[#f59f33] text-white'
+                                : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                            }`}
+                          >
+                            {windText.grades[gr]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{windText.motionBlur}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(windParams.motionBlur * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={windParams.motionBlur}
+                      onChange={(e) =>
+                        handleWindParamsChange({ motionBlur: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{windText.dissolveDepth}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(windParams.dissolveDepth * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={windParams.dissolveDepth}
+                      onChange={(e) =>
+                        handleWindParamsChange({ dissolveDepth: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{windText.echoSteps}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(windParams.echoSteps * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={windParams.echoSteps}
+                      onChange={(e) =>
+                        handleWindParamsChange({ echoSteps: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {dockTab === 'adjust' && engineMode === 'matrix' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {matrixText.sectionTitle}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleMatrixParamsChange({ seed: ((matrixParams.seed + 13) % 99) + 1 })
+                    }
+                    className="px-2 py-1 rounded-md bg-[#1f3b60] border border-[#5fa4f9]/70 text-[10px] font-semibold text-white hover:bg-[#264a78] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {matrixText.newSeed}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMatrixParams(DEFAULT_MATRIX_PARAMS);
+                      setMatrixFocalOrigin(DEFAULT_MATRIX_FOCAL);
+                      setMatrixBrushTransparency(0.95);
+                      handleClearMatrixMask();
+                    }}
+                    className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                  >
+                    {matrixText.reset}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+                <button
+                  type="button"
+                  onClick={() => setMatrixSubTab('grid')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    matrixSubTab === 'grid'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.matrixGrid}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMatrixSubTab('crt')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    matrixSubTab === 'crt'
+                      ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.matrixCrt}
+                </button>
+              </div>
+
+              {matrixSubTab === 'grid' ? (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] text-[#9aa2b8] block">{matrixText.paletteLabel}</span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(['rgb-split', 'photo-rgb', 'thermal-crt', 'acid-mono'] as MatrixPaletteId[]).map((pal) => {
+                        const active = matrixParams.palette === pal;
+                        return (
+                          <button
+                            key={pal}
+                            type="button"
+                            onClick={() => handleMatrixParamsChange({ palette: pal })}
+                            className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                                : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                            }`}
+                          >
+                            {matrixText.palettes[pal]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] text-[#9aa2b8] block">{matrixText.glyphSetLabel}</span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(['micro-tech', 'ascii-dense', 'dots-only'] as MatrixGlyphSetId[]).map((gs) => {
+                        const active = matrixParams.glyphSet === gs;
+                        return (
+                          <button
+                            key={gs}
+                            type="button"
+                            onClick={() => handleMatrixParamsChange({ glyphSet: gs })}
+                            className={`px-2 py-1.5 rounded-lg border text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                                : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                            }`}
+                          >
+                            {matrixText.glyphSets[gs]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-white font-semibold">{matrixText.cellDensity}</span>
+                      <span className="font-mono-num text-[#5fa4f9]">{matrixParams.cellDensity}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={40}
+                      max={118}
+                      step={2}
+                      value={matrixParams.cellDensity}
+                      onChange={(e) =>
+                        handleMatrixParamsChange({ cellDensity: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{matrixText.chromaSpread}</span>
+                      <span className="font-mono-num text-white">{matrixParams.chromaSpread}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={matrixParams.chromaSpread}
+                      onChange={(e) =>
+                        handleMatrixParamsChange({ chromaSpread: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="text-[10.5px] text-[#9aa2b8] flex items-center justify-between px-2 py-1.5 rounded-lg bg-[#141822] border border-[#2b334b]/80">
+                    <span>{matrixText.originHint}</span>
+                    <span className="font-mono-num text-[#5fa4f9] shrink-0 ml-2">
+                      {Math.round(matrixFocalOrigin.x * 100)}%, {Math.round(matrixFocalOrigin.y * 100)}%
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{matrixText.glyphContrast}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(matrixParams.glyphContrast * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={matrixParams.glyphContrast}
+                      onChange={(e) =>
+                        handleMatrixParamsChange({ glyphContrast: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{matrixText.shadowCutoff}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(matrixParams.shadowCutoff * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={matrixParams.shadowCutoff}
+                      onChange={(e) =>
+                        handleMatrixParamsChange({ shadowCutoff: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{matrixText.ditherBreakup}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(matrixParams.ditherBreakup * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={matrixParams.ditherBreakup}
+                      onChange={(e) =>
+                        handleMatrixParamsChange({ ditherBreakup: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{matrixText.phosphorGlow}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(matrixParams.phosphorGlow * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={matrixParams.phosphorGlow}
+                      onChange={(e) =>
+                        handleMatrixParamsChange({ phosphorGlow: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{matrixText.gridLines}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(matrixParams.gridLines * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={matrixParams.gridLines}
+                      onChange={(e) =>
+                        handleMatrixParamsChange({ gridLines: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{matrixText.vignetteHud}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(matrixParams.vignetteHud * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={matrixParams.vignetteHud}
+                      onChange={(e) =>
+                        handleMatrixParamsChange({ vignetteHud: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {dockTab === 'adjust' && engineMode === 'tear' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {tearText.sectionTitle}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleTearParamsChange({ seed: ((tearParams.seed + 13) % 99) + 1 })
+                    }
+                    className="px-2 py-1 rounded-md bg-[#1f3b60] border border-[#5fa4f9]/70 text-[10px] font-semibold text-white hover:bg-[#264a78] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {tearText.newTear}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTearParams(DEFAULT_COLLAGE_PARAMS);
+                      setTearFocalOrigin(DEFAULT_TEAR_FOCAL);
+                      setTearBrushTransparency(0.95);
+                      handleClearTearMask();
+                    }}
+                    className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                  >
+                    {tearText.reset}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+                <button
+                  type="button"
+                  onClick={() => setTearSubTab('tear')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    tearSubTab === 'tear'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.tearDisplace}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTearSubTab('finish')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    tearSubTab === 'finish'
+                      ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.tearFinish}
+                </button>
+              </div>
+
+              {tearSubTab === 'tear' ? (
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-white font-semibold">{tearText.displaceAmount}</span>
+                      <span className="font-mono-num text-[#5fa4f9]">{tearParams.displaceAmount}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={tearParams.displaceAmount}
+                      onChange={(e) =>
+                        handleTearParamsChange({ displaceAmount: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{tearText.tearScale}</span>
+                      <span className="font-mono-num text-white">{tearParams.tearScale.toFixed(2)}×</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={2.0}
+                      step={0.05}
+                      value={tearParams.tearScale}
+                      onChange={(e) =>
+                        handleTearParamsChange({ tearScale: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{tearText.echoFragments}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(tearParams.echoFragments * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={tearParams.echoFragments}
+                      onChange={(e) =>
+                        handleTearParamsChange({ echoFragments: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{tearText.edgeStretch}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(tearParams.edgeStretch * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={tearParams.edgeStretch}
+                      onChange={(e) =>
+                        handleTearParamsChange({ edgeStretch: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="text-[10.5px] text-[#9aa2b8] flex items-center justify-between px-2 py-1.5 rounded-lg bg-[#141822] border border-[#2b334b]/80">
+                    <span>{tearText.originHint}</span>
+                    <span className="font-mono-num text-[#5fa4f9] shrink-0 ml-2">
+                      {Math.round(tearFocalOrigin.x * 100)}%, {Math.round(tearFocalOrigin.y * 100)}%
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] text-[#9aa2b8] block">{tearText.gradeLabel}</span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(['silver-bw', 'warm-plate', 'original-color'] as CollageGradeId[]).map((gr) => {
+                        const active = tearParams.grade === gr;
+                        return (
+                          <button
+                            key={gr}
+                            type="button"
+                            onClick={() => handleTearParamsChange({ grade: gr })}
+                            className={`px-2 py-2 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#5a3c14] border-[#f59f33] text-white'
+                                : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                            }`}
+                          >
+                            {tearText.grades[gr]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{tearText.smearCream}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(tearParams.smearCream * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={tearParams.smearCream}
+                      onChange={(e) =>
+                        handleTearParamsChange({ smearCream: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{tearText.whitePeel}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(tearParams.whitePeel * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={tearParams.whitePeel}
+                      onChange={(e) =>
+                        handleTearParamsChange({ whitePeel: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{tearText.inkEdges}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(tearParams.inkEdges * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={tearParams.inkEdges}
+                      onChange={(e) =>
+                        handleTearParamsChange({ inkEdges: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {dockTab === 'adjust' && engineMode === 'ink' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -6269,6 +7725,87 @@ export default function App() {
             />
           )}
 
+          {dockTab === 'brush' && engineMode === 'wind' && (
+            <StudioBrushPanel
+              sectionTitle={`${windText.engineLabel} · ${uiText.brushTab}`}
+              activeBadge={uiText.brushActiveBadge}
+              polarity={windBrushPolarity}
+              onPolarityChange={setWindBrushPolarity}
+              addLabel={windText.brushAdd}
+              eraseLabel={windText.brushErase}
+              brushSize={windBrushSize}
+              brushSizeLabel={windText.brushSize}
+              onBrushSizeChange={setWindBrushSize}
+              transparency={windBrushTransparency}
+              transparencyLabel={windText.brushTransparency}
+              onTransparencyChange={setWindBrushTransparency}
+              showMask={windShowMask}
+              showMaskLabel={windText.showMask}
+              onToggleShowMask={() => setWindShowMask((v) => !v)}
+              canUndo={windUndoStack.length > 0}
+              undoLabel={s.undo}
+              onUndo={handleUndoWindMask}
+              canClear={windMaskVersion >= 0}
+              onClear={handleClearWindMask}
+              clearLabel={windText.clearMask}
+              hint={windText.brushHint}
+            />
+          )}
+
+          {dockTab === 'brush' && engineMode === 'matrix' && (
+            <StudioBrushPanel
+              sectionTitle={`${matrixText.engineLabel} · ${uiText.brushTab}`}
+              activeBadge={uiText.brushActiveBadge}
+              polarity={matrixBrushPolarity}
+              onPolarityChange={setMatrixBrushPolarity}
+              addLabel={matrixText.brushAdd}
+              eraseLabel={matrixText.brushErase}
+              brushSize={matrixBrushSize}
+              brushSizeLabel={matrixText.brushSize}
+              onBrushSizeChange={setMatrixBrushSize}
+              transparency={matrixBrushTransparency}
+              transparencyLabel={matrixText.brushTransparency}
+              onTransparencyChange={setMatrixBrushTransparency}
+              showMask={matrixShowMask}
+              showMaskLabel={matrixText.showMask}
+              onToggleShowMask={() => setMatrixShowMask((v) => !v)}
+              canUndo={matrixUndoStack.length > 0}
+              undoLabel={s.undo}
+              onUndo={handleUndoMatrixMask}
+              canClear={matrixMaskVersion >= 0}
+              onClear={handleClearMatrixMask}
+              clearLabel={matrixText.clearMask}
+              hint={matrixText.brushHint}
+            />
+          )}
+
+          {dockTab === 'brush' && engineMode === 'tear' && (
+            <StudioBrushPanel
+              sectionTitle={`${tearText.engineLabel} · ${uiText.brushTab}`}
+              activeBadge={uiText.brushActiveBadge}
+              polarity={tearBrushPolarity}
+              onPolarityChange={setTearBrushPolarity}
+              addLabel={tearText.brushAdd}
+              eraseLabel={tearText.brushErase}
+              brushSize={tearBrushSize}
+              brushSizeLabel={tearText.brushSize}
+              onBrushSizeChange={setTearBrushSize}
+              transparency={tearBrushTransparency}
+              transparencyLabel={tearText.brushTransparency}
+              onTransparencyChange={setTearBrushTransparency}
+              showMask={tearShowMask}
+              showMaskLabel={tearText.showMask}
+              onToggleShowMask={() => setTearShowMask((v) => !v)}
+              canUndo={tearUndoStack.length > 0}
+              undoLabel={s.undo}
+              onUndo={handleUndoTearMask}
+              canClear={tearMaskVersion >= 0}
+              onClear={handleClearTearMask}
+              clearLabel={tearText.clearMask}
+              hint={tearText.brushHint}
+            />
+          )}
+
           {dockTab === 'brush' && engineMode === 'oil' && (
             <StudioBrushPanel
               sectionTitle={`${oilText.engineLabel} · ${uiText.brushTab}`}
@@ -6459,6 +7996,348 @@ export default function App() {
                             gutterPercent,
                             locale,
                             'poppet-dots'
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadMultiFramePdf}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
+                    </button>
+                  </div>
+                </div>
+              ) : engineMode === 'wind' ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('wind-hd', () =>
+                          downloadMotionWindPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            windParams,
+                            windFocalOrigin,
+                            2,
+                            windMaskRef.current,
+                            BRUSH_GRID_SIZE,
+                            windBrushTransparency
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                        <span className="truncate">{windText.exportHd}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('wind-ultra', () =>
+                          downloadMotionWindPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            windParams,
+                            windFocalOrigin,
+                            3,
+                            windMaskRef.current,
+                            BRUSH_GRID_SIZE,
+                            windBrushTransparency
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Layers className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{windText.exportUltra}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('wind-story', () =>
+                          downloadMotionWindStoryPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            windParams,
+                            windFocalOrigin,
+                            s.storySignature,
+                            windMaskRef.current,
+                            BRUSH_GRID_SIZE,
+                            windBrushTransparency
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                        <span className="truncate">{s.storyExportBtn}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('wind-mf', () =>
+                          downloadArtworkMultiFramePdf(
+                            renderMasterArtwork,
+                            workWidth,
+                            workHeight,
+                            activeGridPreset,
+                            gutterPercent,
+                            locale,
+                            'poppet-wind'
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadMultiFramePdf}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
+                    </button>
+                  </div>
+                </div>
+              ) : engineMode === 'matrix' ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('matrix-hd', () =>
+                          downloadRgbMatrixPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            matrixParams,
+                            matrixFocalOrigin,
+                            2,
+                            matrixMaskRef.current,
+                            BRUSH_GRID_SIZE,
+                            matrixBrushTransparency
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                        <span className="truncate">{matrixText.exportHd}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('matrix-ultra', () =>
+                          downloadRgbMatrixPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            matrixParams,
+                            matrixFocalOrigin,
+                            3,
+                            matrixMaskRef.current,
+                            BRUSH_GRID_SIZE,
+                            matrixBrushTransparency
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Layers className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{matrixText.exportUltra}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('matrix-story', () =>
+                          downloadRgbMatrixStoryPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            matrixParams,
+                            matrixFocalOrigin,
+                            s.storySignature,
+                            matrixMaskRef.current,
+                            BRUSH_GRID_SIZE,
+                            matrixBrushTransparency
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                        <span className="truncate">{s.storyExportBtn}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('matrix-mf', () =>
+                          downloadArtworkMultiFramePdf(
+                            renderMasterArtwork,
+                            workWidth,
+                            workHeight,
+                            activeGridPreset,
+                            gutterPercent,
+                            locale,
+                            'poppet-matrix'
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadMultiFramePdf}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
+                    </button>
+                  </div>
+                </div>
+              ) : engineMode === 'tear' ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('tear-hd', () =>
+                          downloadDisplaceTearPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            tearParams,
+                            tearFocalOrigin,
+                            2,
+                            tearMaskRef.current,
+                            BRUSH_GRID_SIZE,
+                            tearBrushTransparency
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                        <span className="truncate">{tearText.exportHd}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('tear-ultra', () =>
+                          downloadDisplaceTearPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            tearParams,
+                            tearFocalOrigin,
+                            3,
+                            tearMaskRef.current,
+                            BRUSH_GRID_SIZE,
+                            tearBrushTransparency
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Layers className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{tearText.exportUltra}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('tear-story', () =>
+                          downloadDisplaceTearStoryPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            tearParams,
+                            tearFocalOrigin,
+                            s.storySignature,
+                            tearMaskRef.current,
+                            BRUSH_GRID_SIZE,
+                            tearBrushTransparency
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                        <span className="truncate">{s.storyExportBtn}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('tear-mf', () =>
+                          downloadArtworkMultiFramePdf(
+                            renderMasterArtwork,
+                            workWidth,
+                            workHeight,
+                            activeGridPreset,
+                            gutterPercent,
+                            locale,
+                            'poppet-tear'
                           )
                         )
                       }
