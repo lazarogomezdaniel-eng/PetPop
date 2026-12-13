@@ -1415,8 +1415,8 @@ const INK_LABELS: Record<
 > = {
   es: {
     engineLabel: 'Tinta',
-    sectionTitle: 'Tinta · Sumi & Salpicadura',
-    newSplatter: 'Nueva salpicadura',
+    sectionTitle: 'Tinta · Sumi-e',
+    newSplatter: 'Nueva',
     reset: 'Restablecer',
     mediumLabel: 'Medio de tinta',
     mediums: {
@@ -1827,8 +1827,9 @@ export default function App() {
             flutedFinish: 'Finish & Light',
             oilStrokes: 'Brushwork',
             oilPalette: 'Palette & Mood',
-            inkWash: 'Ink Wash',
+            inkWash: 'Wash',
             inkSplatter: 'Splatter',
+            inkColor: 'Ink & Color',
             tearDisplace: 'Displace & Tear',
             tearFinish: 'Plate & Paint',
             windMotion: 'Wind & Gust',
@@ -1874,6 +1875,7 @@ export default function App() {
               oilPalette: 'Palette & Ambiance',
               inkWash: 'Lavis',
               inkSplatter: 'Éclaboussure',
+              inkColor: 'Encre & Couleur',
               tearDisplace: 'Déchirure',
               tearFinish: 'Plaque & Peinture',
               windMotion: 'Vent & Rafale',
@@ -1918,6 +1920,7 @@ export default function App() {
               oilPalette: 'Paleta y Luz',
               inkWash: 'Lavado',
               inkSplatter: 'Salpicadura',
+              inkColor: 'Tinta y Color',
               tearDisplace: 'Rasgado',
               tearFinish: 'Placa y Pintura',
               windMotion: 'Viento y Ráfaga',
@@ -1956,7 +1959,7 @@ export default function App() {
   const [fluidSubTab, setFluidSubTab] = useState<'flow' | 'optics'>('flow');
   const [flutedSubTab, setFlutedSubTab] = useState<'ribs' | 'finish'>('ribs');
   const [oilSubTab, setOilSubTab] = useState<'strokes' | 'palette'>('strokes');
-  const [inkSubTab, setInkSubTab] = useState<'wash' | 'splatter'>('wash');
+  const [inkSubTab, setInkSubTab] = useState<'wash' | 'splatter' | 'color'>('wash');
   const [inkConfig, setInkConfig] = useState<InkSplatterConfig>(INK_SPLATTER_CONFIG);
   const [tearSubTab, setTearSubTab] = useState<'tear' | 'finish'>('tear');
   const [tearParams, setTearParams] = useState<DisplaceCollageParams>(DEFAULT_COLLAGE_PARAMS);
@@ -4549,10 +4552,10 @@ export default function App() {
           {dockTab === 'adjust' && engineMode === 'ink' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9] truncate">
                   {inkText.sectionTitle}
                 </span>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={() =>
@@ -4572,11 +4575,11 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+              <div className="grid grid-cols-3 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
                 <button
                   type="button"
                   onClick={() => setInkSubTab('wash')}
-                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                  className={`py-1.5 px-2 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer truncate ${
                     inkSubTab === 'wash'
                       ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
                       : 'text-[#9aa2b8] hover:text-white border border-transparent'
@@ -4587,13 +4590,24 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setInkSubTab('splatter')}
-                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                  className={`py-1.5 px-2 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer truncate ${
                     inkSubTab === 'splatter'
                       ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
                       : 'text-[#9aa2b8] hover:text-white border border-transparent'
                   }`}
                 >
                   {uiText.subTabs.inkSplatter}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInkSubTab('color')}
+                  className={`py-1.5 px-2 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer truncate ${
+                    inkSubTab === 'color'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.inkColor}
                 </button>
               </div>
 
@@ -4690,7 +4704,7 @@ export default function App() {
                     />
                   </div>
                 </div>
-              ) : (
+              ) : inkSubTab === 'splatter' ? (
                 <div className="space-y-3">
                   <div className="space-y-1.5">
                     <span className="text-[11px] text-[#9aa2b8] block">{inkText.styleLabel}</span>
@@ -4731,7 +4745,7 @@ export default function App() {
                       onChange={(e) =>
                         handleInkConfigChange({ splatterDensity: Number(e.target.value) })
                       }
-                      className="loly-slider"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4749,7 +4763,7 @@ export default function App() {
                       onChange={(e) =>
                         handleInkConfigChange({ splatterSize: Number(e.target.value) })
                       }
-                      className="loly-slider"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4767,7 +4781,7 @@ export default function App() {
                       onChange={(e) =>
                         handleInkConfigChange({ splatterSpread: Number(e.target.value) })
                       }
-                      className="loly-slider"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4785,10 +4799,12 @@ export default function App() {
                       onChange={(e) =>
                         handleInkConfigChange({ splatterAngle: Number(e.target.value) })
                       }
-                      className="loly-slider"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
-
+                </div>
+              ) : (
+                <div className="space-y-3">
                   <div>
                     <div className="flex justify-between text-[11px] mb-1">
                       <span className="text-[#9aa2b8]">{inkText.splatterOpacity}</span>
@@ -4841,7 +4857,7 @@ export default function App() {
                     />
                   </label>
 
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="grid grid-cols-2 gap-2">
                     <label className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#141822] border border-[#2b334b] text-[10.5px] text-[#9aa2b8] cursor-pointer">
                       <span className="truncate">{inkText.primaryColor}</span>
                       <input

@@ -403,7 +403,7 @@ export function renderInkSplatterEffect(
       // Tapered radial whip-streak
       if (rng() < 0.65) {
         const innerR = (4 + rng() * 18) * scale;
-        const streakLen = innerR + (32 + rng() * 130) * config.splatterSpread * scale;
+        const streakLen = innerR + (14 + rng() * 44) * config.splatterSpread * scale;
         const x0 = origin.x + Math.cos(rayAng) * innerR;
         const y0 = origin.y + Math.sin(rayAng) * innerR;
         const x1 = origin.x + Math.cos(rayAng) * streakLen;
@@ -503,18 +503,21 @@ export function renderInkSplatterEffect(
 
       ctx.fillStyle = pickColor(clamp(mx / width, 0, 1), clamp(my / height, 0, 1));
 
-      // Tapered dry-whip streak along the arc
-      if (rng() < 0.75) {
-        ctx.globalAlpha = config.splatterOpacity * (0.38 + rng() * 0.45);
+      // Short punchy brush-flick tail at arc start (never a long line across the portrait)
+      if (rng() < 0.45) {
+        const flickLen = (18 + rng() * 38) * config.splatterSize * scale;
+        const fx1 = sxPt + Math.cos(angle) * flickLen;
+        const fy1 = syPt + Math.sin(angle) * flickLen;
+        ctx.globalAlpha = config.splatterOpacity * (0.45 + rng() * 0.4);
         drawTaperedFlick(
           ctx,
           sxPt,
           syPt,
-          cxPt,
-          cyPt,
-          exPt,
-          eyPt,
-          (1.6 + rng() * 3.4) * config.splatterSize * scale
+          (sxPt + fx1) * 0.5,
+          (syPt + fy1) * 0.5 + (rng() - 0.5) * 8 * scale,
+          fx1,
+          fy1,
+          (1.4 + rng() * 2.2) * config.splatterSize * scale
         );
       }
 
