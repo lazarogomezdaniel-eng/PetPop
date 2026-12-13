@@ -140,6 +140,7 @@ import {
   renderInkSplatterEffect,
   type InkMediumId,
   type InkSplatterConfig,
+  type InkSplatterStyleId,
 } from './utils/inkSplatterEffect';
 
 const BRUSH_GRID_SIZE = 128;
@@ -972,13 +973,19 @@ const INK_LABELS: Record<
     reset: string;
     mediumLabel: string;
     mediums: Record<InkMediumId, string>;
+    styleLabel: string;
+    styles: Record<InkSplatterStyleId, string>;
     inkBleed: string;
     inkContrast: string;
+    strokeEnergy: string;
+    paperGrain: string;
     splatterDensity: string;
     splatterSize: string;
     splatterSpread: string;
     splatterAngle: string;
     splatterOpacity: string;
+    impastoFlecks: string;
+    usePhotoColor: string;
     primaryColor: string;
     secondaryColor: string;
     colorMix: string;
@@ -998,13 +1005,23 @@ const INK_LABELS: Record<
       'crimson-ink': 'Carmesí',
       'color-wash': 'Lavado Color',
     },
+    styleLabel: 'Estilo de salpicadura',
+    styles: {
+      whip: 'Latigazo',
+      burst: 'Estallido',
+      drips: 'Goteo',
+    },
     inkBleed: 'Sangrado de tinta',
     inkContrast: 'Contraste de tinta',
+    strokeEnergy: 'Trazo caligráfico',
+    paperGrain: 'Grano de papel',
     splatterDensity: 'Densidad de gotas',
     splatterSize: 'Tamaño de gotas',
     splatterSpread: 'Dispersión',
     splatterAngle: 'Ángulo de trazo',
     splatterOpacity: 'Opacidad',
+    impastoFlecks: 'Destellos impasto',
+    usePhotoColor: 'Tomar color de la foto',
     primaryColor: 'Tinta principal',
     secondaryColor: 'Tinta acento',
     colorMix: 'Mezcla acento',
@@ -1023,13 +1040,23 @@ const INK_LABELS: Record<
       'crimson-ink': 'Crimson',
       'color-wash': 'Color Wash',
     },
+    styleLabel: 'Splatter style',
+    styles: {
+      whip: 'Brush Whip',
+      burst: 'Radial Burst',
+      drips: 'Gravity Drips',
+    },
     inkBleed: 'Ink bleed',
     inkContrast: 'Ink contrast',
+    strokeEnergy: 'Calligraphic stroke',
+    paperGrain: 'Paper grain',
     splatterDensity: 'Splatter density',
     splatterSize: 'Droplet size',
     splatterSpread: 'Splatter spread',
     splatterAngle: 'Stroke angle',
     splatterOpacity: 'Opacity',
+    impastoFlecks: 'Impasto flecks',
+    usePhotoColor: 'Sample photo colors',
     primaryColor: 'Primary ink',
     secondaryColor: 'Accent ink',
     colorMix: 'Accent mix',
@@ -1048,13 +1075,23 @@ const INK_LABELS: Record<
       'crimson-ink': 'Carmin',
       'color-wash': 'Lavis Couleur',
     },
+    styleLabel: 'Style d’éclaboussure',
+    styles: {
+      whip: 'Coup de brosse',
+      burst: 'Éclat radial',
+      drips: 'Coulures',
+    },
     inkBleed: 'Diffusion d’encre',
     inkContrast: 'Contraste d’encre',
+    strokeEnergy: 'Trait calligraphique',
+    paperGrain: 'Grain du papier',
     splatterDensity: 'Densité des gouttes',
     splatterSize: 'Taille des gouttes',
     splatterSpread: 'Dispersion',
     splatterAngle: 'Angle du geste',
     splatterOpacity: 'Opacité',
+    impastoFlecks: 'Éclats impasto',
+    usePhotoColor: 'Couleurs de la photo',
     primaryColor: 'Encre principale',
     secondaryColor: 'Encre accent',
     colorMix: 'Mélange accent',
@@ -3160,9 +3197,68 @@ export default function App() {
                       className="w-full accent-[#5fa4f9] cursor-pointer"
                     />
                   </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{inkText.strokeEnergy}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(inkConfig.strokeEnergy * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={inkConfig.strokeEnergy}
+                      onChange={(e) => handleInkConfigChange({ strokeEnergy: Number(e.target.value) })}
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{inkText.paperGrain}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(inkConfig.paperGrain * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={inkConfig.paperGrain}
+                      onChange={(e) => handleInkConfigChange({ paperGrain: Number(e.target.value) })}
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] text-[#9aa2b8] block">{inkText.styleLabel}</span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(['whip', 'burst', 'drips'] as InkSplatterStyleId[]).map((st) => {
+                        const active = inkConfig.splatterStyle === st;
+                        return (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => handleInkConfigChange({ splatterStyle: st })}
+                            className={`px-2 py-2 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#5a3c14] border-[#f59f33] text-white'
+                                : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                            }`}
+                          >
+                            {inkText.styles[st]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div>
                     <div className="flex justify-between text-[11px] mb-1">
                       <span className="text-white font-semibold">{inkText.splatterDensity}</span>
@@ -3256,6 +3352,38 @@ export default function App() {
                       className="w-full accent-[#5fa4f9] cursor-pointer"
                     />
                   </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{inkText.impastoFlecks}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(inkConfig.impastoFlecks * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={inkConfig.impastoFlecks}
+                      onChange={(e) =>
+                        handleInkConfigChange({ impastoFlecks: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+
+                  <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#141822] border border-[#2b334b] text-[11px] text-[#f0f2f8] cursor-pointer">
+                    <span>{inkText.usePhotoColor}</span>
+                    <input
+                      type="checkbox"
+                      checked={inkConfig.splatterUsePhotoColor}
+                      onChange={(e) =>
+                        handleInkConfigChange({ splatterUsePhotoColor: e.target.checked })
+                      }
+                      className="accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </label>
 
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <label className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#141822] border border-[#2b334b] text-[10.5px] text-[#9aa2b8] cursor-pointer">
