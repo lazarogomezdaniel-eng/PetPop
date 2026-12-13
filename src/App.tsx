@@ -55,6 +55,11 @@ import {
   downloadSilhouetteEchoStoryPng,
   SilhouetteEchoCanvas,
 } from './components/SilhouetteEchoCanvas';
+import {
+  downloadInkSplatterPng,
+  downloadInkSplatterStoryPng,
+  InkSplatterCanvas,
+} from './components/InkSplatterCanvas';
 import { StudioBrushPanel } from './components/StudioBrushPanel';
 import { StudioCanvas } from './components/StudioCanvas';
 import { SAMPLE_PORTRAITS, type SamplePortrait } from './data/samples';
@@ -130,12 +135,18 @@ import {
   renderSilhouetteEchoEffect,
   type SilhouetteEchoOptions,
 } from './utils/silhouetteEchoEffect';
+import {
+  INK_SPLATTER_CONFIG,
+  renderInkSplatterEffect,
+  type InkMediumId,
+  type InkSplatterConfig,
+} from './utils/inkSplatterEffect';
 
 const BRUSH_GRID_SIZE = 128;
 const POLY_ERASE_MASK_SIZE = 256;
 const MAX_WORK_SIDE = 960;
 
-type EngineMode = 'poly' | 'dots' | 'scanline' | 'echo' | 'fluid' | 'fluted' | 'oil';
+type EngineMode = 'poly' | 'dots' | 'scanline' | 'echo' | 'fluid' | 'fluted' | 'oil' | 'ink';
 type DockTab = 'adjust' | 'brush' | 'frames' | 'export';
 
 const ENGINE_HAS_BRUSH: Record<EngineMode, boolean> = {
@@ -146,6 +157,7 @@ const ENGINE_HAS_BRUSH: Record<EngineMode, boolean> = {
   fluid: true,
   fluted: true,
   oil: true,
+  ink: false,
 };
 
 const DEFAULT_PARAMS: StudioParams = {
@@ -951,6 +963,107 @@ const DOT_BG_PRESETS: { color: string; labels: Record<Locale, string> }[] = [
   { color: '#ffffff', labels: { es: 'Blanco', en: 'White', fr: 'Blanc' } },
 ];
 
+const INK_LABELS: Record<
+  Locale,
+  {
+    engineLabel: string;
+    sectionTitle: string;
+    newSplatter: string;
+    reset: string;
+    mediumLabel: string;
+    mediums: Record<InkMediumId, string>;
+    inkBleed: string;
+    inkContrast: string;
+    splatterDensity: string;
+    splatterSize: string;
+    splatterSpread: string;
+    splatterAngle: string;
+    splatterOpacity: string;
+    primaryColor: string;
+    secondaryColor: string;
+    colorMix: string;
+    originHint: string;
+    exportHd: string;
+    exportUltra: string;
+  }
+> = {
+  es: {
+    engineLabel: 'Tinta',
+    sectionTitle: 'Tinta · Sumi & Salpicadura',
+    newSplatter: 'Nueva salpicadura',
+    reset: 'Restablecer',
+    mediumLabel: 'Medio de tinta',
+    mediums: {
+      'sumi-ink': 'Sumi-e',
+      'crimson-ink': 'Carmesí',
+      'color-wash': 'Lavado Color',
+    },
+    inkBleed: 'Sangrado de tinta',
+    inkContrast: 'Contraste de tinta',
+    splatterDensity: 'Densidad de gotas',
+    splatterSize: 'Tamaño de gotas',
+    splatterSpread: 'Dispersión',
+    splatterAngle: 'Ángulo de trazo',
+    splatterOpacity: 'Opacidad',
+    primaryColor: 'Tinta principal',
+    secondaryColor: 'Tinta acento',
+    colorMix: 'Mezcla acento',
+    originHint: 'Toca o arrastra el lienzo para mover el origen de salpicadura',
+    exportHd: 'Descargar PNG HD 2x (Tinta)',
+    exportUltra: 'Descargar PNG Ultra 3x',
+  },
+  en: {
+    engineLabel: 'Ink',
+    sectionTitle: 'Ink · Wash & Splatter',
+    newSplatter: 'New splatter',
+    reset: 'Reset',
+    mediumLabel: 'Ink medium',
+    mediums: {
+      'sumi-ink': 'Sumi-e',
+      'crimson-ink': 'Crimson',
+      'color-wash': 'Color Wash',
+    },
+    inkBleed: 'Ink bleed',
+    inkContrast: 'Ink contrast',
+    splatterDensity: 'Splatter density',
+    splatterSize: 'Droplet size',
+    splatterSpread: 'Splatter spread',
+    splatterAngle: 'Stroke angle',
+    splatterOpacity: 'Opacity',
+    primaryColor: 'Primary ink',
+    secondaryColor: 'Accent ink',
+    colorMix: 'Accent mix',
+    originHint: 'Tap or drag on the canvas to move the splatter origin',
+    exportHd: 'Download HD 2x PNG (Ink)',
+    exportUltra: 'Download Ultra 3x PNG',
+  },
+  fr: {
+    engineLabel: 'Encre',
+    sectionTitle: 'Encre · Lavis & Éclaboussure',
+    newSplatter: 'Nouveau jet',
+    reset: 'Réinitialiser',
+    mediumLabel: 'Médium d’encre',
+    mediums: {
+      'sumi-ink': 'Sumi-e',
+      'crimson-ink': 'Carmin',
+      'color-wash': 'Lavis Couleur',
+    },
+    inkBleed: 'Diffusion d’encre',
+    inkContrast: 'Contraste d’encre',
+    splatterDensity: 'Densité des gouttes',
+    splatterSize: 'Taille des gouttes',
+    splatterSpread: 'Dispersion',
+    splatterAngle: 'Angle du geste',
+    splatterOpacity: 'Opacité',
+    primaryColor: 'Encre principale',
+    secondaryColor: 'Encre accent',
+    colorMix: 'Mélange accent',
+    originHint: 'Touchez ou glissez sur la toile pour déplacer l’origine',
+    exportHd: 'Télécharger PNG HD 2x (Encre)',
+    exportUltra: 'Télécharger PNG Ultra 3x',
+  },
+};
+
 const DOT_LABELS: Record<
   Locale,
   {
@@ -1218,6 +1331,7 @@ export default function App() {
   const flutedText = FLUTED_LABELS[locale];
   const oilText = OIL_LABELS[locale];
   const fluidText = FLUID_LABELS[locale];
+  const inkText = INK_LABELS[locale];
   const uiText =
     locale === 'en'
       ? {
@@ -1254,6 +1368,8 @@ export default function App() {
             flutedFinish: 'Finish & Light',
             oilStrokes: 'Brushwork',
             oilPalette: 'Palette & Mood',
+            inkWash: 'Ink Wash',
+            inkSplatter: 'Splatter',
           },
         }
       : locale === 'fr'
@@ -1291,6 +1407,8 @@ export default function App() {
               flutedFinish: 'Finition & Lumière',
               oilStrokes: 'Touches',
               oilPalette: 'Palette & Ambiance',
+              inkWash: 'Lavis',
+              inkSplatter: 'Éclaboussure',
             },
           }
         : {
@@ -1327,6 +1445,8 @@ export default function App() {
               flutedFinish: 'Acabado y Luz',
               oilStrokes: 'Pincelada',
               oilPalette: 'Paleta y Luz',
+              inkWash: 'Lavado',
+              inkSplatter: 'Salpicadura',
             },
           };
 
@@ -1359,6 +1479,8 @@ export default function App() {
   const [fluidSubTab, setFluidSubTab] = useState<'flow' | 'optics'>('flow');
   const [flutedSubTab, setFlutedSubTab] = useState<'ribs' | 'finish'>('ribs');
   const [oilSubTab, setOilSubTab] = useState<'strokes' | 'palette'>('strokes');
+  const [inkSubTab, setInkSubTab] = useState<'wash' | 'splatter'>('wash');
+  const [inkConfig, setInkConfig] = useState<InkSplatterConfig>(INK_SPLATTER_CONFIG);
   const dockScrollRef = useRef<HTMLDivElement | null>(null);
   const [echoOptions, setEchoOptions] = useState<typeof DEFAULT_ECHO_OPTIONS>(DEFAULT_ECHO_OPTIONS);
   const [fluidOptions, setFluidOptions] =
@@ -1499,6 +1621,10 @@ export default function App() {
 
   const handleOilConfigChange = useCallback((patch: Partial<ImpastoOilConfig>) => {
     setOilConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleInkConfigChange = useCallback((patch: Partial<InkSplatterConfig>) => {
+    setInkConfig((prev) => ({ ...prev, ...patch }));
   }, []);
 
   const pendingOilUndoRef = useRef<Float32Array | null>(null);
@@ -1807,6 +1933,12 @@ export default function App() {
         }
         return;
       }
+      if (engineMode === 'ink') {
+        if (loadedImage) {
+          renderInkSplatterEffect(masterCanvas, loadedImage, inkConfig);
+        }
+        return;
+      }
       const ctx = masterCanvas.getContext('2d');
       if (!ctx || triangles.length === 0) return;
       renderTrianglesToCanvas(ctx, masterCanvas.width, masterCanvas.height, {
@@ -1837,6 +1969,7 @@ export default function App() {
       oilConfig,
       oilMaskVersion,
       oilBrushTransparency,
+      inkConfig,
       triangles,
       workWidth,
       workHeight,
@@ -2362,7 +2495,7 @@ export default function App() {
                 <div>
                   <h1 className="text-lg font-bold tracking-tight text-white">PopPet Studio</h1>
                   <p className="text-[11px] text-[#9aa2b8]">
-                    Poly · {dotText.engineLabel} · {scanText.engineLabel} · {echoText.engineLabel} · {fluidText.engineLabel} · {flutedText.engineLabel} · {oilText.engineLabel}
+                    Poly · {dotText.engineLabel} · {scanText.engineLabel} · {echoText.engineLabel} · {fluidText.engineLabel} · {flutedText.engineLabel} · {oilText.engineLabel} · {inkText.engineLabel}
                   </p>
                 </div>
               </div>
@@ -2464,13 +2597,15 @@ export default function App() {
                           ? `${flutedConfig.ribCount}× · ${flutedConfig.ribAngle}°`
                           : engineMode === 'oil'
                             ? `${oilConfig.strokeScale.toFixed(2)}× · #${oilConfig.seed}`
-                            : `${triangles.length.toLocaleString()} Δ${polyStyle === 'pbn' ? ' · PBN' : ''}`}
+                            : engineMode === 'ink'
+                              ? `${inkText.mediums[inkConfig.medium]} · #${inkConfig.seed}`
+                              : `${triangles.length.toLocaleString()} Δ${polyStyle === 'pbn' ? ' · PBN' : ''}`}
               </span>
             </div>
 
             {/* Center: 7 Studio Engines inline on wide Desktop (xl+) */}
             <div className="hidden xl:flex items-center gap-0.5 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b] min-w-0 overflow-x-auto no-scrollbar">
-              {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted', 'oil'] as EngineMode[]).map((mKey) => {
+              {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted', 'oil', 'ink'] as EngineMode[]).map((mKey) => {
                 const label =
                   mKey === 'poly'
                     ? 'Poly'
@@ -2484,7 +2619,9 @@ export default function App() {
                             ? fluidText.engineLabel
                             : mKey === 'fluted'
                               ? flutedText.engineLabel
-                              : oilText.engineLabel;
+                              : mKey === 'oil'
+                                ? oilText.engineLabel
+                                : inkText.engineLabel;
                 const active = engineMode === mKey;
                 return (
                   <button
@@ -2568,7 +2705,7 @@ export default function App() {
 
           {/* Row 2 on Phone & Tablet (< xl): Full-width centered touch engine rail */}
           <div className="xl:hidden px-2 py-1.5 bg-[#0b0d13] border-t border-[#2b334b]/80 flex items-center md:justify-center gap-1 overflow-x-auto no-scrollbar">
-            {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted', 'oil'] as EngineMode[]).map((mKey) => {
+            {(['poly', 'dots', 'scanline', 'echo', 'fluid', 'fluted', 'oil', 'ink'] as EngineMode[]).map((mKey) => {
               const label =
                 mKey === 'poly'
                   ? 'Poly'
@@ -2582,7 +2719,9 @@ export default function App() {
                           ? fluidText.engineLabel
                           : mKey === 'fluted'
                             ? flutedText.engineLabel
-                            : oilText.engineLabel;
+                            : mKey === 'oil'
+                              ? oilText.engineLabel
+                              : inkText.engineLabel;
               const active = engineMode === mKey;
               return (
                 <button
@@ -2747,6 +2886,20 @@ export default function App() {
                 onFileDrop={handleFileUpload}
                 dropHintText={s.dropHint}
               />
+            ) : engineMode === 'ink' ? (
+              <InkSplatterCanvas
+                sourceImage={loadedImage}
+                workWidth={workWidth}
+                workHeight={workHeight}
+                config={inkConfig}
+                onFocalOriginChange={(focalOrigin) => handleInkConfigChange({ focalOrigin })}
+                showOriginal={showOriginal}
+                splitCompare={splitCompare}
+                splitPos={splitPos}
+                onSplitPosChange={setSplitPos}
+                onFileDrop={handleFileUpload}
+                dropHintText={s.dropHint}
+              />
             ) : (
               <StudioCanvas
                 triangles={triangles}
@@ -2803,7 +2956,9 @@ export default function App() {
                           ? `${imageLabel} · ${flutedConfig.ribCount} ${uiText.units.ribs} · ${flutedText.grades[flutedConfig.grade]}`
                           : engineMode === 'oil'
                             ? `${imageLabel} · ${oilText.palettes[oilConfig.palette]} · ${oilConfig.strokeScale.toFixed(2)}×`
-                            : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}${
+                            : engineMode === 'ink'
+                              ? `${imageLabel} · ${inkText.mediums[inkConfig.medium]} · ${Math.round(inkConfig.splatterDensity * 100)}%`
+                              : `${imageLabel} · ${triangles.length.toLocaleString()} ${s.trianglesUnit}${
                           polyStyle === 'pbn' ? ` · PBN (${params.pbnColors})` : ''
                         }`}
               </span>
@@ -2898,6 +3053,266 @@ export default function App() {
         {/* Scrollable Dock Content (centered max-w-2xl in tablet portrait for clean ergonomics) */}
         <div ref={dockScrollRef} className="flex-1 overflow-y-auto p-2.5 sm:p-3">
           <div className="md:max-w-2xl md:mx-auto lg:max-w-none space-y-2.5">
+          {dockTab === 'adjust' && engineMode === 'ink' && (
+            <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5fa4f9]">
+                  {inkText.sectionTitle}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleInkConfigChange({ seed: ((inkConfig.seed + 17) % 997) + 1 })
+                    }
+                    className="px-2 py-1 rounded-md bg-[#1f3b60] border border-[#5fa4f9]/70 text-[10px] font-semibold text-white hover:bg-[#264a78] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {inkText.newSplatter}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInkConfig(INK_SPLATTER_CONFIG)}
+                    className="px-2 py-1 rounded-md bg-[#141822] border border-[#2b334b] text-[10px] font-semibold text-[#9aa2b8] hover:text-white cursor-pointer"
+                  >
+                    {inkText.reset}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1 bg-[#0b0d13] p-1 rounded-lg border border-[#2b334b]">
+                <button
+                  type="button"
+                  onClick={() => setInkSubTab('wash')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    inkSubTab === 'wash'
+                      ? 'bg-[#1f3b60] text-white border border-[#5fa4f9]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.inkWash}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInkSubTab('splatter')}
+                  className={`py-1.5 px-2.5 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    inkSubTab === 'splatter'
+                      ? 'bg-[#5a3c14] text-white border border-[#f59f33]'
+                      : 'text-[#9aa2b8] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {uiText.subTabs.inkSplatter}
+                </button>
+              </div>
+
+              {inkSubTab === 'wash' ? (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] text-[#9aa2b8] block">{inkText.mediumLabel}</span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(['sumi-ink', 'crimson-ink', 'color-wash'] as InkMediumId[]).map((med) => {
+                        const active = inkConfig.medium === med;
+                        return (
+                          <button
+                            key={med}
+                            type="button"
+                            onClick={() => handleInkConfigChange({ medium: med })}
+                            className={`px-2 py-2 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#1f3b60] border-[#5fa4f9] text-white'
+                                : 'bg-[#141822] border-[#2b334b] text-[#9aa2b8] hover:text-white'
+                            }`}
+                          >
+                            {inkText.mediums[med]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{inkText.inkBleed}</span>
+                      <span className="font-mono-num text-white">{inkConfig.inkBleed.toFixed(1)}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={8}
+                      step={0.1}
+                      value={inkConfig.inkBleed}
+                      onChange={(e) => handleInkConfigChange({ inkBleed: Number(e.target.value) })}
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{inkText.inkContrast}</span>
+                      <span className="font-mono-num text-white">{inkConfig.inkContrast.toFixed(2)}×</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.6}
+                      max={2.2}
+                      step={0.02}
+                      value={inkConfig.inkContrast}
+                      onChange={(e) => handleInkConfigChange({ inkContrast: Number(e.target.value) })}
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-white font-semibold">{inkText.splatterDensity}</span>
+                      <span className="font-mono-num text-[#5fa4f9]">
+                        {Math.round(inkConfig.splatterDensity * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1.5}
+                      step={0.02}
+                      value={inkConfig.splatterDensity}
+                      onChange={(e) =>
+                        handleInkConfigChange({ splatterDensity: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{inkText.splatterSize}</span>
+                      <span className="font-mono-num text-white">{inkConfig.splatterSize.toFixed(2)}×</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.4}
+                      max={2.2}
+                      step={0.05}
+                      value={inkConfig.splatterSize}
+                      onChange={(e) =>
+                        handleInkConfigChange({ splatterSize: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{inkText.splatterSpread}</span>
+                      <span className="font-mono-num text-white">{inkConfig.splatterSpread.toFixed(2)}×</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.3}
+                      max={1.8}
+                      step={0.05}
+                      value={inkConfig.splatterSpread}
+                      onChange={(e) =>
+                        handleInkConfigChange({ splatterSpread: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{inkText.splatterAngle}</span>
+                      <span className="font-mono-num text-white">{inkConfig.splatterAngle}°</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-90}
+                      max={90}
+                      step={1}
+                      value={inkConfig.splatterAngle}
+                      onChange={(e) =>
+                        handleInkConfigChange({ splatterAngle: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{inkText.splatterOpacity}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(inkConfig.splatterOpacity * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={inkConfig.splatterOpacity}
+                      onChange={(e) =>
+                        handleInkConfigChange({ splatterOpacity: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <label className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#141822] border border-[#2b334b] text-[10.5px] text-[#9aa2b8] cursor-pointer">
+                      <span className="truncate">{inkText.primaryColor}</span>
+                      <input
+                        type="color"
+                        value={inkConfig.splatterPrimaryColor}
+                        onChange={(e) =>
+                          handleInkConfigChange({ splatterPrimaryColor: e.target.value })
+                        }
+                        className="w-5 h-5 rounded bg-transparent border-0 cursor-pointer shrink-0"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#141822] border border-[#2b334b] text-[10.5px] text-[#9aa2b8] cursor-pointer">
+                      <span className="truncate">{inkText.secondaryColor}</span>
+                      <input
+                        type="color"
+                        value={inkConfig.splatterSecondaryColor}
+                        onChange={(e) =>
+                          handleInkConfigChange({ splatterSecondaryColor: e.target.value })
+                        }
+                        className="w-5 h-5 rounded bg-transparent border-0 cursor-pointer shrink-0"
+                      />
+                    </label>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[11px] mb-1">
+                      <span className="text-[#9aa2b8]">{inkText.colorMix}</span>
+                      <span className="font-mono-num text-white">
+                        {Math.round(inkConfig.splatterColorMix * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={inkConfig.splatterColorMix}
+                      onChange={(e) =>
+                        handleInkConfigChange({ splatterColorMix: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#f59f33] cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="text-[10.5px] text-[#9aa2b8] flex items-center justify-between px-2 py-1.5 rounded-lg bg-[#141822] border border-[#2b334b]/80">
+                    <span>{inkText.originHint}</span>
+                    <span className="font-mono-num text-[#5fa4f9] shrink-0 ml-2">
+                      {Math.round(inkConfig.focalOrigin.x * 100)}%, {Math.round(inkConfig.focalOrigin.y * 100)}%
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {dockTab === 'adjust' && engineMode === 'oil' && (
             <div className="bg-[#1b2030] border border-[#2b334b] rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -5916,6 +6331,96 @@ export default function App() {
                             gutterPercent,
                             locale,
                             'poppet-dots'
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#141822] border border-[#2b334b] hover:border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Frame className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{t.modal.downloadMultiFramePdf}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#9aa2b8] shrink-0" />
+                    </button>
+                  </div>
+                </div>
+              ) : engineMode === 'ink' ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('ink-hd', () =>
+                          downloadInkSplatterPng(loadedImage, workWidth, workHeight, inkConfig, 2)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1e5236] border border-[#1fd88a] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                        <span className="truncate">{inkText.exportHd}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#1fd88a] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('ink-ultra', () =>
+                          downloadInkSplatterPng(loadedImage, workWidth, workHeight, inkConfig, 3)
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#5a3c14] border border-[#f59f33] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Layers className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                        <span className="truncate">{inkText.exportUltra}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#f59f33] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('ink-story', () =>
+                          downloadInkSplatterStoryPng(
+                            loadedImage,
+                            workWidth,
+                            workHeight,
+                            inkConfig,
+                            s.storySignature
+                          )
+                        )
+                      }
+                      className="py-2.5 px-3 rounded-xl bg-[#1f3b60] border border-[#5fa4f9] text-white text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Sparkles className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                        <span className="truncate">{s.storyExportBtn}</span>
+                      </span>
+                      <Download className="w-3.5 h-3.5 text-[#5fa4f9] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportBusyKey !== null || !loadedImage}
+                      onClick={() =>
+                        loadedImage &&
+                        void runExport('ink-mf', () =>
+                          downloadArtworkMultiFramePdf(
+                            renderMasterArtwork,
+                            workWidth,
+                            workHeight,
+                            activeGridPreset,
+                            gutterPercent,
+                            locale,
+                            'poppet-ink'
                           )
                         )
                       }
