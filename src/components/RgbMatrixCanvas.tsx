@@ -231,7 +231,10 @@ export const RgbMatrixCanvas: React.FC<RgbMatrixCanvasProps> = ({
   ]);
 
   useEffect(() => {
-    renderMain();
+    const rafId = window.requestAnimationFrame(() => {
+      renderMain();
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [renderMain, maskVersion]);
 
   useEffect(() => {

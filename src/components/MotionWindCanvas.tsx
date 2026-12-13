@@ -231,7 +231,10 @@ export const MotionWindCanvas: React.FC<MotionWindCanvasProps> = ({
   ]);
 
   useEffect(() => {
-    renderMain();
+    const rafId = window.requestAnimationFrame(() => {
+      renderMain();
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [renderMain, maskVersion]);
 
   useEffect(() => {

@@ -66,37 +66,40 @@ export const InkSplatterCanvas: React.FC<InkSplatterCanvasProps> = ({
     const canvas = canvasRef.current;
     if (!canvas || !sourceImage) return;
 
-    canvas.width = workWidth;
-    canvas.height = workHeight;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const rafId = window.requestAnimationFrame(() => {
+      canvas.width = workWidth;
+      canvas.height = workHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
 
-    if (showOriginal) {
-      ctx.clearRect(0, 0, workWidth, workHeight);
-      drawCoverImage(ctx, sourceImage, workWidth, workHeight);
-      return;
-    }
+      if (showOriginal) {
+        ctx.clearRect(0, 0, workWidth, workHeight);
+        drawCoverImage(ctx, sourceImage, workWidth, workHeight);
+        return;
+      }
 
-    renderInkSplatterEffect(canvas, sourceImage, config);
+      renderInkSplatterEffect(canvas, sourceImage, config);
 
-    if (splitCompare) {
-      const splitX = Math.round(workWidth * splitPos);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, 0, splitX, workHeight);
-      ctx.clip();
-      drawCoverImage(ctx, sourceImage, workWidth, workHeight);
-      ctx.restore();
+      if (splitCompare) {
+        const splitX = Math.round(workWidth * splitPos);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, splitX, workHeight);
+        ctx.clip();
+        drawCoverImage(ctx, sourceImage, workWidth, workHeight);
+        ctx.restore();
 
-      ctx.save();
-      ctx.strokeStyle = '#5fa4f9';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(splitX, 0);
-      ctx.lineTo(splitX, workHeight);
-      ctx.stroke();
-      ctx.restore();
-    }
+        ctx.save();
+        ctx.strokeStyle = '#5fa4f9';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(splitX, 0);
+        ctx.lineTo(splitX, workHeight);
+        ctx.stroke();
+        ctx.restore();
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [sourceImage, workWidth, workHeight, config, showOriginal, splitCompare, splitPos]);
 
   const updateSplitFromClientX = (clientX: number) => {

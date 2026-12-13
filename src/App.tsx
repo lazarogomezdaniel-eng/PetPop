@@ -3887,7 +3887,7 @@ export default function App() {
                       onChange={(e) =>
                         handleWindParamsChange({ trailLength: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -3905,7 +3905,7 @@ export default function App() {
                       onChange={(e) =>
                         handleWindParamsChange({ angle: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -3923,7 +3923,7 @@ export default function App() {
                       onChange={(e) =>
                         handleWindParamsChange({ bandCount: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -3943,7 +3943,7 @@ export default function App() {
                       onChange={(e) =>
                         handleWindParamsChange({ jaggedness: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -3995,7 +3995,7 @@ export default function App() {
                       onChange={(e) =>
                         handleWindParamsChange({ motionBlur: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4015,7 +4015,7 @@ export default function App() {
                       onChange={(e) =>
                         handleWindParamsChange({ dissolveDepth: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4035,7 +4035,7 @@ export default function App() {
                       onChange={(e) =>
                         handleWindParamsChange({ echoSteps: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
                 </div>
@@ -4161,7 +4161,7 @@ export default function App() {
                       onChange={(e) =>
                         handleMatrixParamsChange({ cellDensity: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4179,7 +4179,7 @@ export default function App() {
                       onChange={(e) =>
                         handleMatrixParamsChange({ chromaSpread: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4208,7 +4208,7 @@ export default function App() {
                       onChange={(e) =>
                         handleMatrixParamsChange({ glyphContrast: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4228,7 +4228,7 @@ export default function App() {
                       onChange={(e) =>
                         handleMatrixParamsChange({ shadowCutoff: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4248,7 +4248,7 @@ export default function App() {
                       onChange={(e) =>
                         handleMatrixParamsChange({ ditherBreakup: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4268,7 +4268,7 @@ export default function App() {
                       onChange={(e) =>
                         handleMatrixParamsChange({ phosphorGlow: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4288,7 +4288,7 @@ export default function App() {
                       onChange={(e) =>
                         handleMatrixParamsChange({ gridLines: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4308,7 +4308,7 @@ export default function App() {
                       onChange={(e) =>
                         handleMatrixParamsChange({ vignetteHud: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
                 </div>
@@ -4388,7 +4388,7 @@ export default function App() {
                       onChange={(e) =>
                         handleTearParamsChange({ displaceAmount: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4406,7 +4406,7 @@ export default function App() {
                       onChange={(e) =>
                         handleTearParamsChange({ tearScale: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4426,7 +4426,7 @@ export default function App() {
                       onChange={(e) =>
                         handleTearParamsChange({ echoFragments: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4446,7 +4446,7 @@ export default function App() {
                       onChange={(e) =>
                         handleTearParamsChange({ edgeStretch: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4498,7 +4498,7 @@ export default function App() {
                       onChange={(e) =>
                         handleTearParamsChange({ smearCream: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4518,7 +4518,7 @@ export default function App() {
                       onChange={(e) =>
                         handleTearParamsChange({ whitePeel: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4538,7 +4538,7 @@ export default function App() {
                       onChange={(e) =>
                         handleTearParamsChange({ inkEdges: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
                 </div>
@@ -4634,7 +4634,7 @@ export default function App() {
                       step={0.1}
                       value={inkConfig.inkBleed}
                       onChange={(e) => handleInkConfigChange({ inkBleed: Number(e.target.value) })}
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4650,7 +4650,7 @@ export default function App() {
                       step={0.02}
                       value={inkConfig.inkContrast}
                       onChange={(e) => handleInkConfigChange({ inkContrast: Number(e.target.value) })}
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4668,7 +4668,7 @@ export default function App() {
                       step={0.02}
                       value={inkConfig.strokeEnergy}
                       onChange={(e) => handleInkConfigChange({ strokeEnergy: Number(e.target.value) })}
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4686,7 +4686,7 @@ export default function App() {
                       step={0.02}
                       value={inkConfig.paperGrain}
                       onChange={(e) => handleInkConfigChange({ paperGrain: Number(e.target.value) })}
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
                 </div>
@@ -4731,7 +4731,7 @@ export default function App() {
                       onChange={(e) =>
                         handleInkConfigChange({ splatterDensity: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4749,7 +4749,7 @@ export default function App() {
                       onChange={(e) =>
                         handleInkConfigChange({ splatterSize: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4767,7 +4767,7 @@ export default function App() {
                       onChange={(e) =>
                         handleInkConfigChange({ splatterSpread: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4785,7 +4785,7 @@ export default function App() {
                       onChange={(e) =>
                         handleInkConfigChange({ splatterAngle: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4805,7 +4805,7 @@ export default function App() {
                       onChange={(e) =>
                         handleInkConfigChange({ splatterOpacity: Number(e.target.value) })
                       }
-                      className="w-full accent-[#5fa4f9] cursor-pointer"
+                      className="loly-slider"
                     />
                   </div>
 
@@ -4825,7 +4825,7 @@ export default function App() {
                       onChange={(e) =>
                         handleInkConfigChange({ impastoFlecks: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 
@@ -4882,7 +4882,7 @@ export default function App() {
                       onChange={(e) =>
                         handleInkConfigChange({ splatterColorMix: Number(e.target.value) })
                       }
-                      className="w-full accent-[#f59f33] cursor-pointer"
+                      className="loly-slider loly-slider-gold"
                     />
                   </div>
 

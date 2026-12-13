@@ -266,7 +266,10 @@ export const DisplaceTearCanvas: React.FC<DisplaceTearCanvasProps> = ({
   ]);
 
   useEffect(() => {
-    renderMain();
+    const rafId = window.requestAnimationFrame(() => {
+      renderMain();
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [renderMain, maskVersion]);
 
   useEffect(() => {
