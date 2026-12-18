@@ -417,3 +417,412 @@ export function computeBackgroundMask(
 
   return { fgMask, boundaryPoints, exteriorColor };
 }
+
+/**
+ * 1-tap non-destructive Auto Silhouette Background Erase Mask (100% client-side, <10ms):
+ * Returns a smooth [0..1] Float32Array (outSize x outSize) where:
+ *   1.0 = exterior background to erase
+ *   0.0 = pet silhouette to preserve 100% intact
+ */
+export function computeAutoEraseMask(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  detailBrushMap?: Float32Array,
+  detailGridSize = 128,
+  outSize = 256
+): Float32Array {
+  const result = new Float32Array(outSize * outSize);
+  if (width <= 2 || height <= 2 || pixels.length < width * height * 4) {
+    return result;
+  }
+
+  const scale = Math.min(1, 192 / Math.max(width, height));
+  const sw = Math.max(32, Math.round(width * scale));
+  const sh = Math.max(32, Math.round(height * scale));
+  const sTotal = sw * sh;
+
+  const labL = new Float32Array(sTotal);
+  const labA = new Float32Array(sTotal);
+  const labB = new Float32Array(sTotal);
+  const protectedPet = new Uint8Array(sTotal);
+
+  for (let sy = 0; sy < sh; sy++) {
+    const srcY = Math.min(height - 1, Math.floor((sy + 0.5) / scale));
+    const srcRow = srcY * width;
+    const dstRow = sy * sw;
+    const my =
+      detailGridSize > 0 ? Math.min(detailGridSize - 1, Math.floor((sy / sh) * detailGridSize)) : 0;
+
+    for (let sx = 0; sx < sw; sx++) {
+      const srcX = Math.min(width - 1, Math.floor((sx + 0.5) / scale));
+      const p = (srcRow + srcX) * 4;
+      const lab = rgbToLab(pixels[p], pixels[p + 1], pixels[p + 2]);
+      const dIdx = dstRow + sx;
+      labL[dIdx] = lab.L;
+      labA[dIdx] = lab.a;
+      labB[dIdx] = lab.b;
+
+      if (detailBrushMap && detailGridSize > 0 && detailBrushMap.length >= detailGridSize * detailGridSize) {
+        const mx = Math.min(detailGridSize - 1, Math.floor((sx / sw) * detailGridSize));
+        if (detailBrushMap[my * detailGridSize + mx] > 0.12) {
+          protectedPet[dIdx] = 1;
+        }
+      }
+    }
+  }
+
+  // Local 3x3 perceptual gradient & coat texture energy
+  const sGrad = new Float32Array(sTotal);
+  const localVar = new Float32Array(sTotal);
+  for (let y = 1; y < sh - 1; y++) {
+    const row = y * sw;
+    for (let x = 1; x < sw - 1; x++) {
+      const idx = row + x;
+      const gxL = labL[idx + 1] - labL[idx - 1];
+      const gyL = labL[idx + sw] - labL[idx - sw];
+      const gxA = labA[idx + 1] - labA[idx - 1];
+      const gyB = labB[idx + sw] - labB[idx - sw];
+      sGrad[idx] = Math.hypot(gxL, gyL, gxA * 0.7, gyB * 0.7) / 85;
+
+      const cL = labL[idx];
+      const cA = labA[idx];
+      const cB = labB[idx];
+      const d1 =
+        Math.abs(labL[idx - 1] - cL) +
+        Math.abs(labL[idx + 1] - cL) +
+        Math.abs(labL[idx - sw] - cL) +
+        Math.abs(labL[idx + sw] - cL);
+      const d2 =
+        Math.abs(labA[idx - 1] - cA) +
+        Math.abs(labA[idx + 1] - cA) +
+        Math.abs(labB[idx - sw] - cB) +
+        Math.abs(labB[idx + sw] - cB);
+      localVar[idx] = (d1 + d2) * 0.25;
+    }
+  }
+
+  // Sample outer background clusters (top margin + upper 78% side margins)
+  const bgSamples: LabColor[] = [];
+  const marginX = Math.max(2, Math.floor(sw * 0.05));
+  const marginY = Math.max(2, Math.floor(sh * 0.05));
+  const step = Math.max(1, Math.floor(Math.min(sw, sh) / 36));
+
+  for (let y = 0; y < marginY; y += Math.max(1, Math.floor(marginY / 2))) {
+    for (let x = 0; x < sw; x += step) {
+      const idx = y * sw + x;
+      bgSamples.push({ L: labL[idx], a: labA[idx], b: labB[idx] });
+    }
+  }
+  const sideLimit = Math.floor(sh * 0.78);
+  for (let y = marginY; y < sideLimit; y += step) {
+    for (let dx = 0; dx < marginX; dx += Math.max(1, Math.floor(marginX / 2))) {
+      const lIdx = y * sw + dx;
+      const rIdx = y * sw + (sw - 1 - dx);
+      bgSamples.push({ L: labL[lIdx], a: labA[lIdx], b: labB[lIdx] });
+      bgSamples.push({ L: labL[rIdx], a: labA[rIdx], b: labB[rIdx] });
+    }
+  }
+  const bgClusters = buildGreedyClusters(bgSamples, 8, 121);
+
+  // Sample central foreground pet clusters
+  const fgSamples: LabColor[] = [];
+  const cxCore = sw * 0.5;
+  const cyCore = sh * 0.53;
+  const rxCore = sw * 0.21;
+  const ryCore = sh * 0.25;
+
+  for (let y = 0; y < sh; y += 2) {
+    for (let x = 0; x < sw; x += 2) {
+      const idx = y * sw + x;
+      const dx = (x - cxCore) / rxCore;
+      const dy = (y - cyCore) / ryCore;
+      if (protectedPet[idx] || dx * dx + dy * dy <= 1.0) {
+        const dBg = minClusterDistSq(labL[idx], labA[idx], labB[idx], bgClusters);
+        if (protectedPet[idx] || dBg > 56 || localVar[idx] > 2.3) {
+          fgSamples.push({ L: labL[idx], a: labA[idx], b: labB[idx] });
+        }
+      }
+    }
+  }
+  const fgClusters = buildGreedyClusters(fgSamples, 8, 121);
+
+  const maxBgDistSq = 24.5 * 24.5;
+  const maxStepDistSq = 9.5 * 9.5;
+  const edgeStop = 0.28;
+
+  const isBgSmall = new Uint8Array(sTotal);
+  const queue = new Int32Array(sTotal);
+  let qHead = 0;
+  let qTail = 0;
+
+  const canFlood = (idx: number, x: number, y: number): boolean => {
+    if (protectedPet[idx]) return false;
+    const ndx = (x - cxCore) / (sw * 0.16);
+    const ndy = (y - sh * 0.47) / (sh * 0.19);
+    const inFaceCore = ndx * ndx + ndy * ndy < 1.0;
+    if (inFaceCore) return false;
+
+    const dBgSq = minClusterDistSq(labL[idx], labA[idx], labB[idx], bgClusters);
+    if (dBgSq > maxBgDistSq) return false;
+    if (sGrad[idx] > edgeStop && dBgSq > 81) return false;
+    if (localVar[idx] > 7.2 && dBgSq > 100) return false;
+
+    if (fgClusters.length > 0) {
+      const dFgSq = minClusterDistSq(labL[idx], labA[idx], labB[idx], fgClusters);
+      const isUltraSmoothWall = localVar[idx] < 1.85 && sGrad[idx] < 0.14 && dBgSq < 130;
+      if (!isUltraSmoothWall && dBgSq > dFgSq * 0.86) return false;
+    }
+    return true;
+  };
+
+  const seedBorder = (x: number, y: number) => {
+    const idx = y * sw + x;
+    if (isBgSmall[idx] || protectedPet[idx]) return;
+    const dBgSq = minClusterDistSq(labL[idx], labA[idx], labB[idx], bgClusters);
+    if (dBgSq <= maxBgDistSq * 0.92 && sGrad[idx] <= edgeStop * 1.15) {
+      isBgSmall[idx] = 1;
+      queue[qTail++] = idx;
+    }
+  };
+
+  for (let x = 0; x < sw; x++) seedBorder(x, 0);
+  const seedSideLimit = Math.floor(sh * 0.82);
+  for (let y = 0; y < seedSideLimit; y++) {
+    seedBorder(0, y);
+    seedBorder(sw - 1, y);
+  }
+
+  while (qHead < qTail) {
+    const curr = queue[qHead++];
+    const cx = curr % sw;
+    const cy = (curr - cx) / sw;
+    const cL = labL[curr];
+    const cA = labA[curr];
+    const cB = labB[curr];
+
+    const tryN = (nx: number, ny: number) => {
+      if (nx < 0 || nx >= sw || ny < 0 || ny >= sh) return;
+      const nIdx = ny * sw + nx;
+      if (isBgSmall[nIdx]) return;
+
+      const dL = labL[nIdx] - cL;
+      const da = labA[nIdx] - cA;
+      const db = labB[nIdx] - cB;
+      const stepSq = dL * dL + da * da + db * db;
+      const dBgSq = minClusterDistSq(labL[nIdx], labA[nIdx], labB[nIdx], bgClusters);
+      if (stepSq > maxStepDistSq && dBgSq > 110) return;
+
+      if (canFlood(nIdx, nx, ny)) {
+        isBgSmall[nIdx] = 1;
+        queue[qTail++] = nIdx;
+      }
+    };
+
+    tryN(cx - 1, cy);
+    tryN(cx + 1, cy);
+    tryN(cx, cy - 1);
+    tryN(cx, cy + 1);
+  }
+
+  // Topological Main-Subject Extraction:
+  // 1) Convert flood-filled background to raw foreground (fg0)
+  // 2) Morphological erosion (5x5) snaps off thin out-of-focus background twigs/streaks
+  // 3) Keep ONLY the main pet connected component anchored in the central portrait core
+  // 4) Geodesic dilation back into fg0 restores crisp ear tips & fur edges
+  // 5) Exterior flood-fill closes any interior holes inside the pet coat
+  const fg0 = new Uint8Array(sTotal);
+  for (let i = 0; i < sTotal; i++) {
+    fg0[i] = isBgSmall[i] ? 0 : 1;
+  }
+
+  const fgEroded = new Uint8Array(sTotal);
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      const idx = y * sw + x;
+      if (!fg0[idx]) continue;
+      if (protectedPet[idx]) {
+        fgEroded[idx] = 1;
+        continue;
+      }
+      let fgCount = 0;
+      let tot = 0;
+      for (let dy = -2; dy <= 2; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= sh) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = x + dx;
+          if (nx < 0 || nx >= sw) continue;
+          tot++;
+          fgCount += fg0[ny * sw + nx];
+        }
+      }
+      if (fgCount >= Math.ceil(tot * 0.72)) {
+        fgEroded[idx] = 1;
+      }
+    }
+  }
+
+  // Keep ONLY foreground connected to the central subject core (eliminates floating bokeh branches/flecks!)
+  const mainFg = new Uint8Array(sTotal);
+  let h2 = 0;
+  let t2 = 0;
+  const seedX0 = Math.floor(sw * 0.34);
+  const seedX1 = Math.ceil(sw * 0.66);
+  const seedY0 = Math.floor(sh * 0.32);
+  const seedY1 = Math.ceil(sh * 0.74);
+
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      const idx = y * sw + x;
+      const inSeedCore = x >= seedX0 && x <= seedX1 && y >= seedY0 && y <= seedY1;
+      if ((inSeedCore && fgEroded[idx]) || protectedPet[idx]) {
+        mainFg[idx] = 1;
+        queue[t2++] = idx;
+      }
+    }
+  }
+
+  // Fallback if pet is off-center: seed from largest fgEroded region
+  if (t2 === 0) {
+    for (let i = 0; i < sTotal; i++) {
+      if (fgEroded[i]) {
+        mainFg[i] = 1;
+        queue[t2++] = i;
+      }
+    }
+  }
+
+  while (h2 < t2) {
+    const cur = queue[h2++];
+    const cx = cur % sw;
+    const cy = (cur - cx) / sw;
+    if (cx > 0 && fgEroded[cur - 1] && !mainFg[cur - 1]) {
+      mainFg[cur - 1] = 1;
+      queue[t2++] = cur - 1;
+    }
+    if (cx < sw - 1 && fgEroded[cur + 1] && !mainFg[cur + 1]) {
+      mainFg[cur + 1] = 1;
+      queue[t2++] = cur + 1;
+    }
+    if (cy > 0 && fgEroded[cur - sw] && !mainFg[cur - sw]) {
+      mainFg[cur - sw] = 1;
+      queue[t2++] = cur - sw;
+    }
+    if (cy < sh - 1 && fgEroded[cur + sw] && !mainFg[cur + sw]) {
+      mainFg[cur + sw] = 1;
+      queue[t2++] = cur + sw;
+    }
+  }
+
+  // 3-step geodesic dilation constrained within fg0 so crisp ear tips & fur edges snap right back!
+  let curFg = mainFg;
+  for (let stepDil = 0; stepDil < 3; stepDil++) {
+    const nextFg = new Uint8Array(curFg);
+    for (let y = 0; y < sh; y++) {
+      const row = y * sw;
+      for (let x = 0; x < sw; x++) {
+        const idx = row + x;
+        if (curFg[idx] || !fg0[idx]) continue;
+        if (
+          (x > 0 && curFg[idx - 1]) ||
+          (x < sw - 1 && curFg[idx + 1]) ||
+          (y > 0 && curFg[idx - sw]) ||
+          (y < sh - 1 && curFg[idx + sw]) ||
+          (x > 0 && y > 0 && curFg[idx - sw - 1]) ||
+          (x < sw - 1 && y > 0 && curFg[idx - sw + 1]) ||
+          (x > 0 && y < sh - 1 && curFg[idx + sw - 1]) ||
+          (x < sw - 1 && y < sh - 1 && curFg[idx + sw + 1])
+        ) {
+          nextFg[idx] = 1;
+        }
+      }
+    }
+    curFg = nextFg;
+  }
+
+  // Close any enclosed interior holes inside the pet by flood-filling exterior background from borders
+  const extBg = new Uint8Array(sTotal);
+  let h3 = 0;
+  let t3 = 0;
+  const seedExt = (idx: number) => {
+    if (!curFg[idx] && !extBg[idx]) {
+      extBg[idx] = 1;
+      queue[t3++] = idx;
+    }
+  };
+  for (let x = 0; x < sw; x++) seedExt(x);
+  const extSideEnd = Math.floor(sh * 0.94);
+  for (let y = 0; y < extSideEnd; y++) {
+    seedExt(y * sw);
+    seedExt(y * sw + (sw - 1));
+  }
+  while (h3 < t3) {
+    const cur = queue[h3++];
+    const cx = cur % sw;
+    const cy = (cur - cx) / sw;
+    if (cx > 0) seedExt(cur - 1);
+    if (cx < sw - 1) seedExt(cur + 1);
+    if (cy > 0) seedExt(cur - sw);
+    if (cy < sh - 1) seedExt(cur + sw);
+  }
+
+  const safeBg = new Float32Array(sTotal);
+  for (let i = 0; i < sTotal; i++) {
+    safeBg[i] = extBg[i] ? 1 : 0;
+  }
+
+  // Bilinear upsample to outSize x outSize
+  const rawOut = new Float32Array(outSize * outSize);
+  for (let oy = 0; oy < outSize; oy++) {
+    const fy = ((oy + 0.5) / outSize) * sh - 0.5;
+    const y0 = Math.max(0, Math.min(sh - 1, Math.floor(fy)));
+    const y1 = Math.max(0, Math.min(sh - 1, y0 + 1));
+    const ty = Math.max(0, Math.min(1, fy - y0));
+
+    for (let ox = 0; ox < outSize; ox++) {
+      const fx = ((ox + 0.5) / outSize) * sw - 0.5;
+      const x0 = Math.max(0, Math.min(sw - 1, Math.floor(fx)));
+      const x1 = Math.max(0, Math.min(sw - 1, x0 + 1));
+      const tx = Math.max(0, Math.min(1, fx - x0));
+
+      const v00 = safeBg[y0 * sw + x0];
+      const v10 = safeBg[y0 * sw + x1];
+      const v01 = safeBg[y1 * sw + x0];
+      const v11 = safeBg[y1 * sw + x1];
+      const top = v00 * (1 - tx) + v10 * tx;
+      const bot = v01 * (1 - tx) + v11 * tx;
+      rawOut[oy * outSize + ox] = top * (1 - ty) + bot * ty;
+    }
+  }
+
+  // 2-pass separable [1, 2, 1]/4 feather for crisp yet silky silhouette anti-aliasing
+  const tmp = new Float32Array(outSize * outSize);
+  let srcBuf = rawOut;
+  let dstBuf = result;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < outSize; y++) {
+      const row = y * outSize;
+      for (let x = 0; x < outSize; x++) {
+        const xm = Math.max(0, x - 1);
+        const xp = Math.min(outSize - 1, x + 1);
+        tmp[row + x] = (srcBuf[row + xm] + srcBuf[row + x] * 2 + srcBuf[row + xp]) * 0.25;
+      }
+    }
+    for (let y = 0; y < outSize; y++) {
+      const ym = Math.max(0, y - 1) * outSize;
+      const yc = y * outSize;
+      const yp = Math.min(outSize - 1, y + 1) * outSize;
+      for (let x = 0; x < outSize; x++) {
+        dstBuf[yc + x] = (tmp[ym + x] + tmp[yc + x] * 2 + tmp[yp + x]) * 0.25;
+      }
+    }
+    srcBuf = dstBuf;
+    dstBuf = pass === 0 ? rawOut : result;
+  }
+
+  if (srcBuf !== result) {
+    result.set(srcBuf);
+  }
+  return result;
+}

@@ -1,4 +1,53 @@
-import type { Locale } from '../engine/types';
+import type { Locale, PaletteId } from '../engine/types';
+import { isNativeCapacitor } from './capacitorBridge';
+
+export type EngineId =
+  | 'poly'
+  | 'dots'
+  | 'scanline'
+  | 'echo'
+  | 'fluid'
+  | 'fluted'
+  | 'oil'
+  | 'ink'
+  | 'tear'
+  | 'wind'
+  | 'matrix';
+
+export const FREE_ENGINES: ReadonlySet<EngineId> = new Set<EngineId>([
+  'poly',
+  'dots',
+  'scanline',
+  'oil',
+]);
+
+export const FREE_PALETTES: ReadonlySet<PaletteId> = new Set<PaletteId>([
+  'natural',
+  'editorial',
+  'graphite',
+]);
+
+export const FREE_EXPORT_KEYS: ReadonlySet<string> = new Set<string>([
+  'preview',
+  'dots-free',
+  'scanline-free',
+  'oil-free',
+]);
+
+export function isEngineUnlocked(engine: EngineId, storeMode: boolean, isPro: boolean): boolean {
+  if (!storeMode || isPro) return true;
+  return FREE_ENGINES.has(engine);
+}
+
+export function isPaletteUnlocked(palette: PaletteId, storeMode: boolean, isPro: boolean): boolean {
+  if (!storeMode || isPro) return true;
+  return FREE_PALETTES.has(palette);
+}
+
+export function isExportKeyUnlocked(exportKey: string, storeMode: boolean, isPro: boolean): boolean {
+  if (!storeMode || isPro) return true;
+  return FREE_EXPORT_KEYS.has(exportKey);
+}
 
 export type EditionId = 'hd' | 'pbn' | 'bundle';
 export type ExportKey = 'svg' | 'png' | 'pbn' | 'mf';
@@ -65,6 +114,13 @@ export async function startStripeCheckout(
   tier: EditionId,
   locale: Locale
 ): Promise<CheckoutStartResult> {
+  if (isNativeCapacitor()) {
+    return {
+      ok: false,
+      code: 'NATIVE_STORE_ONLY',
+      error: 'Digital purchases on Android must use Google Play or Amazon Appstore.',
+    };
+  }
   try {
     const response = await fetch('/api/checkout', {
       method: 'POST',

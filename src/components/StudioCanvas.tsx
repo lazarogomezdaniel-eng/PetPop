@@ -1,9 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
-import { renderTrianglesToCanvas } from '../engine/renderer';
+import {
+  compositeBaseWithEraseMask,
+  renderTrianglesToCanvas,
+} from '../engine/renderer';
 import type {
   BrushPolarity,
   BrushTool,
+  EraseBgFill,
   StudioMode,
   TriangleData,
 } from '../engine/types';
@@ -14,12 +18,16 @@ interface StudioCanvasProps {
   workHeight: number;
   sourceCanvas: HTMLCanvasElement | null;
   brushMap: Float32Array;
-  bgMaskMap: Float32Array;
   brushWidth: number;
   brushHeight: number;
+  eraseMaskRef: React.MutableRefObject<Float32Array>;
+  eraseMaskSize: number;
+  eraseMaskVersion: number;
+  eraseOpacity: number; // 0..1
+  eraseBgFill: EraseBgFill;
   brushTool: BrushTool;
   brushPolarity: BrushPolarity;
-  brushRadiusNorm: number; // normalized 0.03 .. 0.16
+  brushRadiusNorm: number; // normalized 0.02 .. 0.22
   showBrushMask: boolean;
   mode: StudioMode;
   showMesh: boolean;
@@ -42,9 +50,13 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   workHeight,
   sourceCanvas,
   brushMap,
-  bgMaskMap,
   brushWidth,
   brushHeight,
+  eraseMaskRef,
+  eraseMaskSize,
+  eraseMaskVersion,
+  eraseOpacity,
+  eraseBgFill,
   brushTool,
   brushPolarity,
   brushRadiusNorm,
@@ -67,13 +79,21 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
+  // Cached un-erased Low-Poly triangle render + reusable scratch buffers for <1ms 60fps erasing
+  const baseTriCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const scratchLayerCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const scratchAlphaCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const compositeLiveRef = useRef<() => void>(() => {});
+  const drawOverlayRef = useRef<() => void>(() => {});
+
   const [isPainting, setIsPainting] = useState(false);
+  const lastPaintPosRef = useRef<{ nx: number; ny: number } | null>(null);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [altHeld, setAltHeld] = useState(false);
 
-  // Track Alt key so holding Alt temporarily swaps White (+) <-> Black (−) like Photoshop
+  // Track Alt key so holding Alt temporarily swaps + <-> − like Photoshop
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Alt') setAltHeld(true);
@@ -97,20 +117,61 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     return brushPolarity === 'add' ? 'subtract' : 'add';
   };
 
-  // Render geometric artwork (or original photo / split curtain)
+  const getTargetDimensions = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const displayMax = 900;
+    const scale = Math.min(1, displayMax / Math.max(1, workWidth, workHeight));
+    const cssW = Math.round(workWidth * scale);
+    const cssH = Math.round(workHeight * scale);
+    return {
+      dpr,
+      targetW: Math.max(1, Math.round(cssW * dpr)),
+      targetH: Math.max(1, Math.round(cssH * dpr)),
+    };
+  };
+
+  // Re-rasterize un-erased triangles ONLY when actual triangle geometry or style changes
   useEffect(() => {
+    if (workWidth <= 0 || workHeight <= 0) return;
+    if (mode === 'pbn' && !pbnShowColorRef) return;
+
+    const { targetW, targetH } = getTargetDimensions();
+    if (!baseTriCanvasRef.current) {
+      baseTriCanvasRef.current = document.createElement('canvas');
+    }
+    const base = baseTriCanvasRef.current;
+    if (base.width !== targetW || base.height !== targetH) {
+      base.width = targetW;
+      base.height = targetH;
+    }
+    const bCtx = base.getContext('2d');
+    if (!bCtx) return;
+
+    renderTrianglesToCanvas(bCtx, targetW, targetH, {
+      triangles,
+      width: workWidth,
+      height: workHeight,
+      mode,
+      showMesh,
+      pbnShowColorRef,
+      highlightPbnIndex,
+    });
+  }, [
+    triangles,
+    workWidth,
+    workHeight,
+    mode,
+    showMesh,
+    pbnShowColorRef,
+    highlightPbnIndex,
+  ]);
+
+  // Fast <1ms live compositor (runs on mount, prop updates, AND directly on 60fps pointermove!)
+  const compositeLive = () => {
     const canvas = artCanvasRef.current;
     if (!canvas || workWidth <= 0 || workHeight <= 0) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const displayMax = 900;
-    const scale = Math.min(1, displayMax / Math.max(workWidth, workHeight));
-    const cssW = Math.round(workWidth * scale);
-    const cssH = Math.round(workHeight * scale);
-
-    const targetW = Math.round(cssW * dpr);
-    const targetH = Math.round(cssH * dpr);
-
+    const { dpr, targetW, targetH } = getTargetDimensions();
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
@@ -125,15 +186,58 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       return;
     }
 
-    renderTrianglesToCanvas(ctx, targetW, targetH, {
-      triangles,
-      width: workWidth,
-      height: workHeight,
-      mode,
-      showMesh,
-      pbnShowColorRef,
-      highlightPbnIndex,
-    });
+    if (mode === 'pbn' && !pbnShowColorRef) {
+      renderTrianglesToCanvas(ctx, targetW, targetH, {
+        triangles,
+        width: workWidth,
+        height: workHeight,
+        mode,
+        showMesh,
+        pbnShowColorRef,
+        highlightPbnIndex,
+        eraseMask: eraseMaskRef.current,
+        eraseMaskSize,
+        eraseOpacity,
+      });
+    } else {
+      if (!scratchLayerCanvasRef.current) {
+        scratchLayerCanvasRef.current = document.createElement('canvas');
+      }
+      if (!scratchAlphaCanvasRef.current) {
+        scratchAlphaCanvasRef.current = document.createElement('canvas');
+      }
+      const base = baseTriCanvasRef.current;
+      if (base && base.width === targetW && base.height === targetH) {
+        compositeBaseWithEraseMask(
+          ctx,
+          base,
+          targetW,
+          targetH,
+          eraseMaskRef.current,
+          eraseMaskSize,
+          eraseOpacity,
+          eraseBgFill,
+          true,
+          scratchLayerCanvasRef.current,
+          scratchAlphaCanvasRef.current
+        );
+      } else {
+        renderTrianglesToCanvas(ctx, targetW, targetH, {
+          triangles,
+          width: workWidth,
+          height: workHeight,
+          mode,
+          showMesh,
+          pbnShowColorRef,
+          highlightPbnIndex,
+          eraseMask: eraseMaskRef.current,
+          eraseMaskSize,
+          eraseOpacity,
+          eraseBgFill,
+          showCheckerboard: true,
+        });
+      }
+    }
 
     if (splitCompare && sourceCanvas) {
       const splitX = Math.round(targetW * splitPos);
@@ -144,16 +248,20 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       ctx.drawImage(sourceCanvas, 0, 0, targetW, targetH);
       ctx.restore();
 
-      // Clean vertical hairline divider
       ctx.save();
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = Math.max(2, 2 * dpr);
+      ctx.strokeStyle = '#5fa4f9';
+      ctx.lineWidth = Math.max(2, 2.5 * dpr);
       ctx.beginPath();
       ctx.moveTo(splitX, 0);
       ctx.lineTo(splitX, targetH);
       ctx.stroke();
       ctx.restore();
     }
+  };
+  compositeLiveRef.current = compositeLive;
+
+  useEffect(() => {
+    compositeLiveRef.current();
   }, [
     triangles,
     workWidth,
@@ -166,73 +274,145 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     showOriginal,
     splitCompare,
     splitPos,
+    eraseMaskVersion,
+    eraseOpacity,
+    eraseBgFill,
   ]);
 
   const effectivePolarity = resolvePolarity(altHeld);
   const isSubtracting = effectivePolarity === 'subtract';
-  const showMaskOverlay =
-    isPainting || showBrushMask || (isSubtracting && cursorPos !== null && !splitCompare && !showOriginal && brushTool !== 'none');
+  const isEraseBgTool = brushTool === 'eraseBg';
+  // For eraseBg, keep the live canvas unobstructed while painting unless Ver zona (showBrushMask) is toggled ON!
+  const showMaskOverlay = isEraseBgTool
+    ? showBrushMask
+    : isPainting ||
+      showBrushMask ||
+      (isSubtracting &&
+        cursorPos !== null &&
+        !splitCompare &&
+        !showOriginal &&
+        brushTool !== 'none');
 
-  // Render translucent brush density map overlay while painting, hovering in subtract mode, or when Show Map is enabled
-  useEffect(() => {
+  const drawOverlay = () => {
     const overlay = overlayCanvasRef.current;
-    if (!overlay || brushWidth <= 0 || brushHeight <= 0) return;
+    const oW = eraseMaskSize > 0 ? eraseMaskSize : brushWidth;
+    const oH = eraseMaskSize > 0 ? eraseMaskSize : brushHeight;
+    if (!overlay || oW <= 0 || oH <= 0) return;
 
-    if (overlay.width !== brushWidth || overlay.height !== brushHeight) {
-      overlay.width = brushWidth;
-      overlay.height = brushHeight;
+    if (overlay.width !== oW || overlay.height !== oH) {
+      overlay.width = oW;
+      overlay.height = oH;
     }
 
     const ctx = overlay.getContext('2d');
     if (!ctx) return;
-    ctx.clearRect(0, 0, brushWidth, brushHeight);
+    ctx.clearRect(0, 0, oW, oH);
 
     if (!showMaskOverlay) return;
 
-    const imgData = ctx.createImageData(brushWidth, brushHeight);
+    const imgData = ctx.createImageData(oW, oH);
     const data = imgData.data;
-    const isBgTool = brushTool === 'unifyBg';
+    const eMask = eraseMaskRef.current;
 
-    for (let i = 0; i < brushMap.length; i++) {
-      const p = i * 4;
-      const bgVal = bgMaskMap[i] ?? 0;
+    for (let oy = 0; oy < oH; oy++) {
+      const by = Math.min(brushHeight - 1, Math.floor((oy / oH) * brushHeight));
+      for (let ox = 0; ox < oW; ox++) {
+        const idx = oy * oW + ox;
+        const p = idx * 4;
 
-      if ((isBgTool || showBrushMask) && Math.abs(bgVal) > 0.04) {
-        if (bgVal < 0) {
-          // Selected subtle unification zone: smooth feathered studio blue overlay
-          data[p] = 37;
-          data[p + 1] = 99;
-          data[p + 2] = 235;
-          data[p + 3] = Math.round(Math.min(1, -bgVal) * (isPainting ? 120 : 88));
-        } else {
-          // Protected pet silhouette region: crisp teal overlay
-          data[p] = 13;
-          data[p + 1] = 148;
-          data[p + 2] = 136;
-          data[p + 3] = Math.round(Math.min(1, bgVal) * (isPainting ? 120 : 88));
+        const eVal = eMask && idx < eMask.length ? eMask[idx] : 0;
+        if ((isEraseBgTool || showBrushMask) && eVal > 0.02) {
+          // Coral-rose highlight for Erase Background zone
+          data[p] = 244;
+          data[p + 1] = 63;
+          data[p + 2] = 94;
+          data[p + 3] = Math.round(Math.min(1, eVal) * 124);
+          continue;
         }
-        continue;
-      }
 
-      const v = brushMap[i];
-      if (Math.abs(v) < 0.04) continue;
-      if (v > 0) {
-        // Detail brush: warm terracotta highlight
-        data[p] = 194;
-        data[p + 1] = 65;
-        data[p + 2] = 12;
-        data[p + 3] = Math.round(Math.min(1, v) * (isPainting ? 105 : 80));
-      } else {
-        // Simplify brush: cool slate highlight
-        data[p] = 71;
-        data[p + 1] = 85;
-        data[p + 2] = 105;
-        data[p + 3] = Math.round(Math.min(1, -v) * (isPainting ? 105 : 80));
+        if (isEraseBgTool) continue;
+
+        const bx = Math.min(brushWidth - 1, Math.floor((ox / oW) * brushWidth));
+        const v = brushMap[by * brushWidth + bx] ?? 0;
+        if (Math.abs(v) < 0.04) continue;
+        if (v > 0) {
+          data[p] = 95;
+          data[p + 1] = 164;
+          data[p + 2] = 249;
+          data[p + 3] = Math.round(Math.min(1, v) * (isPainting ? 115 : 88));
+        } else {
+          data[p] = 245;
+          data[p + 1] = 159;
+          data[p + 2] = 51;
+          data[p + 3] = Math.round(Math.min(1, -v) * (isPainting ? 110 : 84));
+        }
       }
     }
 
     ctx.putImageData(imgData, 0, 0);
-  }, [brushMap, bgMaskMap, brushWidth, brushHeight, brushTool, isPainting, showMaskOverlay]);
+  };
+  drawOverlayRef.current = drawOverlay;
+
+  useEffect(() => {
+    drawOverlayRef.current();
+  }, [
+    brushMap,
+    brushWidth,
+    brushHeight,
+    eraseMaskVersion,
+    eraseMaskSize,
+    brushTool,
+    isPainting,
+    showMaskOverlay,
+    showBrushMask,
+  ]);
+
+  // Direct aspect-accurate circular stamp into 256x256 eraseMaskRef for 0-worker 60fps painting!
+  const stampEraseBgDab = (normX: number, normY: number, pol: BrushPolarity): boolean => {
+    const mask = eraseMaskRef.current;
+    const size = eraseMaskSize;
+    if (!mask || size <= 0 || mask.length < size * size) return false;
+
+    const minSide = Math.max(1, Math.min(workWidth, workHeight));
+    const radX = Math.max(1.5, ((brushRadiusNorm * minSide) / Math.max(1, workWidth)) * size);
+    const radY = Math.max(1.5, ((brushRadiusNorm * minSide) / Math.max(1, workHeight)) * size);
+
+    const cx = normX * size;
+    const cy = normY * size;
+    const minX = Math.max(0, Math.floor(cx - radX));
+    const maxX = Math.min(size - 1, Math.ceil(cx + radX));
+    const minY = Math.max(0, Math.floor(cy - radY));
+    const maxY = Math.min(size - 1, Math.ceil(cy + radY));
+
+    let changed = false;
+    for (let y = minY; y <= maxY; y++) {
+      const ny = (y + 0.5 - cy) / radY;
+      const ny2 = ny * ny;
+      if (ny2 > 1) continue;
+      const row = y * size;
+      for (let x = minX; x <= maxX; x++) {
+        const nx = (x + 0.5 - cx) / radX;
+        const d2 = nx * nx + ny2;
+        if (d2 > 1) continue;
+
+        const dist = Math.sqrt(d2);
+        // Solid inner core (0..0.52) + silky cubic smoothstep feather (0.52..1.0)
+        const t = dist <= 0.52 ? 0 : (dist - 0.52) / 0.48;
+        const falloff = 1 - t * t * (3 - 2 * t);
+        const idx = row + x;
+        const prev = mask[idx];
+        const next =
+          pol === 'add'
+            ? Math.min(1, prev + falloff * 0.76)
+            : Math.max(0, prev - falloff * 0.84);
+        if (next !== prev) {
+          mask[idx] = next;
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  };
 
   const getNormalizedCoords = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -247,7 +427,11 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     if (!coords) return;
 
     if (splitCompare) {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic pointer */
+      }
       setIsDraggingSplit(true);
       onSplitPosChange(coords.nx);
       return;
@@ -255,10 +439,24 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
 
     if (brushTool === 'none' || showOriginal) return;
 
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic pointer */
+    }
     setIsPainting(true);
+    lastPaintPosRef.current = { nx: coords.nx, ny: coords.ny };
     onBrushStrokeStart();
-    onBrushPaint(coords.nx, coords.ny, resolvePolarity(e.altKey));
+
+    const pol = resolvePolarity(e.altKey);
+    if (brushTool === 'eraseBg') {
+      if (stampEraseBgDab(coords.nx, coords.ny, pol)) {
+        compositeLiveRef.current();
+        if (showBrushMask) drawOverlayRef.current();
+      }
+    } else {
+      onBrushPaint(coords.nx, coords.ny, pol);
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -273,23 +471,80 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     }
 
     if (isPainting && brushTool !== 'none') {
-      onBrushPaint(coords.nx, coords.ny, resolvePolarity(e.altKey));
+      const pol = resolvePolarity(e.altKey);
+      const prev = lastPaintPosRef.current;
+
+      if (brushTool === 'eraseBg') {
+        let anyChanged = false;
+        if (!prev) {
+          anyChanged = stampEraseBgDab(coords.nx, coords.ny, pol);
+        } else {
+          const dist = Math.hypot(coords.nx - prev.nx, coords.ny - prev.ny);
+          const step = Math.max(0.004, brushRadiusNorm * 0.22);
+          const steps = Math.max(1, Math.ceil(dist / step));
+          for (let s = 1; s <= steps; s++) {
+            const t = s / steps;
+            if (
+              stampEraseBgDab(
+                prev.nx + (coords.nx - prev.nx) * t,
+                prev.ny + (coords.ny - prev.ny) * t,
+                pol
+              )
+            ) {
+              anyChanged = true;
+            }
+          }
+        }
+        if (anyChanged) {
+          compositeLiveRef.current();
+          if (showBrushMask) drawOverlayRef.current();
+        }
+      } else {
+        if (!prev) {
+          onBrushPaint(coords.nx, coords.ny, pol);
+        } else {
+          const dist = Math.hypot(coords.nx - prev.nx, coords.ny - prev.ny);
+          const step = Math.max(0.008, brushRadiusNorm * 0.28);
+          const steps = Math.max(1, Math.ceil(dist / step));
+          for (let s = 1; s <= steps; s++) {
+            const t = s / steps;
+            onBrushPaint(
+              prev.nx + (coords.nx - prev.nx) * t,
+              prev.ny + (coords.ny - prev.ny) * t,
+              pol
+            );
+          }
+        }
+      }
+      lastPaintPosRef.current = { nx: coords.nx, ny: coords.ny };
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') {
+      setCursorPos(null);
+    }
     if (isDraggingSplit) {
       setIsDraggingSplit(false);
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        /* synthetic pointer */
       }
       return;
     }
 
     if (isPainting) {
       setIsPainting(false);
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
+      lastPaintPosRef.current = null;
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        /* synthetic pointer */
       }
       onBrushStrokeEnd();
     }
@@ -313,118 +568,121 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     }
   };
 
-  const aspectRatioStyle =
-    workWidth > 0 && workHeight > 0 ? `${workWidth} / ${workHeight}` : '3 / 4';
-
   const cursorSizePx = containerRef.current
-    ? Math.max(18, brushRadiusNorm * 2 * Math.min(containerRef.current.clientWidth, containerRef.current.clientHeight))
+    ? Math.max(
+        18,
+        brushRadiusNorm *
+          2 *
+          Math.min(containerRef.current.clientWidth, containerRef.current.clientHeight)
+      )
     : 48;
 
   const canPaint = !splitCompare && !showOriginal && brushTool !== 'none';
 
   const cursorBorderColor = isSubtracting
-    ? '#18181B'
+    ? brushTool === 'eraseBg'
+      ? '#1fd88a'
+      : '#f59f33'
     : brushTool === 'detail'
-      ? '#C2410C'
-      : brushTool === 'unifyBg'
-        ? '#2563EB'
-        : '#475569';
+      ? '#5fa4f9'
+      : brushTool === 'eraseBg'
+        ? '#f43f5e'
+        : '#9aa2b8';
 
   const cursorBgColor = isSubtracting
-    ? 'rgba(24, 24, 27, 0.14)'
+    ? brushTool === 'eraseBg'
+      ? 'rgba(31, 216, 138, 0.14)'
+      : 'rgba(245, 159, 51, 0.14)'
     : brushTool === 'detail'
-      ? 'rgba(194, 65, 12, 0.12)'
-      : brushTool === 'unifyBg'
-        ? 'rgba(37, 99, 235, 0.14)'
-        : 'rgba(71, 85, 105, 0.12)';
+      ? 'rgba(95, 164, 249, 0.14)'
+      : brushTool === 'eraseBg'
+        ? 'rgba(244, 63, 94, 0.14)'
+        : 'rgba(154, 162, 184, 0.14)';
 
   return (
     <div
-      className="relative flex items-center justify-center w-full h-full min-h-[240px] sm:min-h-[340px] lg:min-h-[520px] bg-[#EFECE6] rounded-xl p-3 sm:p-5 select-none overflow-hidden"
+      ref={containerRef}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onPointerLeave={() => setCursorPos(null)}
+      style={{ touchAction: 'none' }}
+      className={`relative inline-flex items-center justify-center max-w-full studio-canvas-fit mx-auto rounded-lg overflow-hidden bg-[#07080c] border shadow-2xl select-none ${
+        isDragOver ? 'border-[#5fa4f9] ring-2 ring-[#5fa4f9]/40' : 'border-[#2b334b]'
+      } ${
+        splitCompare
+          ? 'cursor-ew-resize'
+          : canPaint
+            ? 'cursor-none'
+            : 'cursor-default'
+      }`}
     >
-      <div
-        ref={containerRef}
-        style={{ aspectRatio: aspectRatioStyle }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onPointerLeave={() => setCursorPos(null)}
-        className={`relative max-w-full max-h-[40vh] sm:max-h-[52vh] lg:max-h-[calc(100vh-13.5rem)] w-auto h-auto shadow-[0_14px_40px_rgba(24,24,27,0.12)] rounded-sm overflow-hidden bg-white touch-none ${
-          splitCompare
-            ? 'cursor-ew-resize'
-            : canPaint
-              ? 'cursor-none'
-              : 'cursor-default'
-        }`}
-      >
-        <canvas
-          ref={artCanvasRef}
-          className="block w-full h-full"
-        />
+      <canvas
+        ref={artCanvasRef}
+        className="max-w-full studio-canvas-fit w-auto h-auto block"
+      />
 
-        {/* Brush density visual overlay */}
-        <canvas
-          ref={overlayCanvasRef}
-          className="pointer-events-none absolute inset-0 w-full h-full transition-opacity duration-150"
-          style={{
-            opacity: showMaskOverlay ? 1 : 0,
-            imageRendering: 'auto',
-          }}
-        />
+      {/* Brush density visual overlay */}
+      <canvas
+        ref={overlayCanvasRef}
+        className="pointer-events-none absolute inset-0 w-full h-full transition-opacity duration-150"
+        style={{
+          opacity: showMaskOverlay ? 1 : 0,
+          imageRendering: 'auto',
+        }}
+      />
 
-        {/* Interactive Split Curtain Handle */}
-        {splitCompare && (
-          <div
-            className="pointer-events-none absolute top-0 bottom-0 flex items-center"
-            style={{ left: `${splitPos * 100}%`, transform: 'translateX(-50%)' }}
-          >
-            <div className="w-8 h-8 rounded-full bg-white text-[#18181B] shadow-md border border-[#E4E2DC] flex items-center justify-center text-xs font-semibold">
-              ↔
-            </div>
+      {/* Interactive Split Curtain Handle */}
+      {splitCompare && (
+        <div
+          className="pointer-events-none absolute top-0 bottom-0 flex items-center"
+          style={{ left: `${splitPos * 100}%`, transform: 'translateX(-50%)' }}
+        >
+          <div className="w-7 h-7 rounded-full bg-[#141822]/90 text-[#5fa4f9] shadow-lg border border-[#5fa4f9] flex items-center justify-center text-xs font-bold">
+            ↔
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Crisp brush preview ring on desktop hover (Solid + for White/Add, Dashed − for Black/Subtract) */}
-        {canPaint && cursorPos && (
-          <div
-            className={`pointer-events-none absolute rounded-full border-2 flex items-center justify-center transition-transform duration-75 ${
-              isSubtracting ? 'border-dashed' : 'border-solid'
-            }`}
+      {/* Crisp brush preview ring on desktop hover */}
+      {canPaint && cursorPos && (
+        <div
+          className={`pointer-events-none absolute rounded-full border-2 flex items-center justify-center transition-transform duration-75 ${
+            isSubtracting ? 'border-dashed' : 'border-solid'
+          }`}
+          style={{
+            width: `${cursorSizePx}px`,
+            height: `${cursorSizePx}px`,
+            left: `${cursorPos.x}px`,
+            top: `${cursorPos.y}px`,
+            transform: 'translate(-50%, -50%)',
+            borderColor: cursorBorderColor,
+            backgroundColor: cursorBgColor,
+            boxShadow: '0 0 0 1px rgba(7, 8, 12, 0.65)',
+          }}
+        >
+          <span
+            className="w-4 h-4 rounded-full flex items-center justify-center text-[11px] font-bold leading-none shadow-sm"
             style={{
-              width: `${cursorSizePx}px`,
-              height: `${cursorSizePx}px`,
-              left: `${cursorPos.x}px`,
-              top: `${cursorPos.y}px`,
-              transform: 'translate(-50%, -50%)',
-              borderColor: cursorBorderColor,
-              backgroundColor: cursorBgColor,
-              boxShadow: isSubtracting
-                ? '0 0 0 1px rgba(255,255,255,0.9)'
-                : '0 0 0 1px rgba(255,255,255,0.65)',
+              backgroundColor: '#141822',
+              color: cursorBorderColor,
+              border: `1px solid ${cursorBorderColor}`,
             }}
           >
-            <span
-              className="w-4 h-4 rounded-full flex items-center justify-center text-[11px] font-bold leading-none shadow-2xs"
-              style={{
-                backgroundColor: isSubtracting ? '#18181B' : '#FFFFFF',
-                color: isSubtracting ? '#FFFFFF' : cursorBorderColor,
-              }}
-            >
-              {isSubtracting ? '−' : '+'}
-            </span>
-          </div>
-        )}
-      </div>
+            {isSubtracting ? '−' : '+'}
+          </span>
+        </div>
+      )}
 
       {/* Drag & drop overlay */}
       {isDragOver && (
-        <div className="pointer-events-none absolute inset-3 rounded-lg border-2 border-dashed border-[#C2410C] bg-[#F8F7F4]/90 flex flex-col items-center justify-center gap-2 text-[#18181B]">
-          <Upload className="w-6 h-6 text-[#C2410C]" />
-          <p className="text-sm font-medium">{dropHintText}</p>
+        <div className="pointer-events-none absolute inset-0 bg-[#0b0d13]/85 flex flex-col items-center justify-center gap-2 text-[#5fa4f9]">
+          <Upload className="w-5 h-5 text-[#5fa4f9]" />
+          <p className="text-xs font-semibold">{dropHintText}</p>
         </div>
       )}
     </div>

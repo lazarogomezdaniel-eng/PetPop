@@ -4,7 +4,7 @@ import type {
   FrameGridId,
   Locale,
   PaletteId,
-  UnifyBgTone,
+  EraseBgFill,
 } from '../engine/types';
 
 export interface Messages {
@@ -34,7 +34,12 @@ export interface Messages {
     brushDetailHint: string;
     brushSimplify: string;
     brushSimplifyHint: string;
-    brushUnifyBg: string;
+    brushSimplifyTip: string;
+    brushEraseBg: string;
+    eraseBgAdd: string;
+    eraseBgRestore: string;
+    eraseBgAutoBtn: string;
+    eraseBgOpacityLabel: string;
     brushViewOnly: string;
     brushSize: string;
     detailBrushSize: string;
@@ -71,6 +76,9 @@ export interface Messages {
     paletteOpacityLabel: string;
     paletteOpacityLow: string;
     paletteOpacityHigh: string;
+    facetReliefLabel: string;
+    vibranceLabel: string;
+    tonalContrastLabel: string;
     meshLabel: string;
     pbnColorsLabel: string;
     pbnReferenceToggle: string;
@@ -94,7 +102,7 @@ export interface Messages {
   palettes: Record<PaletteId, string>;
   frameGrids: Record<FrameGridId, string>;
   frameFinishes: Record<FrameFinish, string>;
-  unifyTones: Record<UnifyBgTone, string>;
+  eraseBgFills: Record<EraseBgFill, string>;
   samples: {
     aussie: { name: string; tag: string };
     black: { name: string; tag: string };
@@ -175,7 +183,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       kicker: 'Geometría computacional local · Sin IA generativa',
       title: 'Retratos geométricos de tu mascota, con precisión de estudio',
       subtitle:
-        'Pasa el pincel por los ojos y el hocico para concentrar triángulos finos donde vive la expresión, o transforma el retrato en un kit imprimible de Pintar por Números y mural multimarco.',
+        'Transforma retratos en 7 estilos de estudio 100 % locales (Poly, Puntos, Ondas, Siluetas, Fluido, Vidrio y Óleo), con pinceles interactivos, composición multimarco y exportación HD/PDF.',
       uploadBtn: 'Subir tu fotografía',
       trySampleLabel: 'Probar con retratos reales:',
     },
@@ -192,7 +200,12 @@ export const MESSAGES: Record<Locale, Messages> = {
       brushDetailHint: 'Ojos / Detalle',
       brushSimplify: 'Simplificar',
       brushSimplifyHint: 'Fondo amplio',
-      brushUnifyBg: 'Unificar zona',
+      brushSimplifyTip: 'Pinta sobre el fondo o zonas amplias para agruparlas en triángulos más grandes y limpios.',
+      brushEraseBg: 'Borrar fondo',
+      eraseBgAdd: '+ Borrar',
+      eraseBgRestore: '− Restaurar',
+      eraseBgAutoBtn: 'Auto silueta',
+      eraseBgOpacityLabel: 'Intensidad de borrado',
       brushViewOnly: 'Explorar',
       brushSize: 'Tamaño',
       detailBrushSize: 'Diámetro pincel ojos',
@@ -211,11 +224,11 @@ export const MESSAGES: Record<Locale, Messages> = {
       bgSectionTitle: 'Unificación selectiva por zonas',
       bgAutoToggle: 'Detectar fondo auto (suave)',
       bgToleranceLabel: 'Alcance automático',
-      unifyStrengthLabel: 'Sutileza de unificación',
-      unifyStrengthLow: 'Muy sutil',
-      unifyStrengthHigh: 'Uniforme',
-      bgFillLabel: 'Tono de la zona seleccionada',
-      bgHint: 'Pinta solo la zona que quieras armonizar; cada zona toma su propio tono local con transición suave.',
+      unifyStrengthLabel: 'Intensidad de unificación',
+      unifyStrengthLow: 'Suave',
+      unifyStrengthHigh: '100% Liso',
+      bgFillLabel: 'Fondo tras borrar',
+      bgHint: 'Pinta sobre el fondo para borrarlo sin mover ni alterar un solo triángulo de tu mascota. Usa − Restaurar para recuperar cualquier zona o Auto silueta en 1 toque.',
       holdOriginal: 'Ver original',
       splitCompare: 'Antes / Después',
       trianglesUnit: 'triángulos',
@@ -225,10 +238,13 @@ export const MESSAGES: Record<Locale, Messages> = {
       densityHigh: 'Alto',
       edgeLabel: 'Sensibilidad de bordes',
       aspectLabel: 'Formato de recorte',
-      paletteLabel: 'Paleta cromática',
-      paletteOpacityLabel: 'Veladura de color (transparencia)',
-      paletteOpacityLow: 'Original',
-      paletteOpacityHigh: '100% Pintura',
+      paletteLabel: 'Estilos cromáticos de autor',
+      paletteOpacityLabel: 'Intensidad de paleta',
+      paletteOpacityLow: 'Foto',
+      paletteOpacityHigh: '100% Arte',
+      facetReliefLabel: 'Relieve 3D de facetas',
+      vibranceLabel: 'Vibrancia cromática',
+      tonalContrastLabel: 'Contraste escultórico',
       meshLabel: 'Línea fina de malla',
       pbnColorsLabel: 'Número de colores',
       pbnReferenceToggle: 'Ver referencia a color',
@@ -243,7 +259,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       freePreviewBtn: 'Vista previa PNG',
       storyExportBtn: 'Tarjeta Stories 9:16',
       unlockExportBtn: 'Exportar HD y PDF imprenta',
-      storySignature: 'Creado en polypetstudio.com',
+      storySignature: 'Creado con PopPet',
       savedNotice: 'Proyecto guardado localmente',
       recalculating: 'Calculando geometría',
       brushTipBanner: 'Pinta directamente sobre los ojos y la nariz para multiplicar el detalle geométrico.',
@@ -256,12 +272,14 @@ export const MESSAGES: Record<Locale, Messages> = {
       a4: 'DIN A',
     },
     palettes: {
-      natural: 'Natural',
-      editorial: 'Cálido Editorial',
-      pastel: 'Pastel Suave',
-      popart: 'Pop-Art Warhol',
-      wpap: 'Pop-Art Arcoíris (WPAP)',
-      graphite: 'Monocromo Grafito',
+      natural: 'Natural Vivo',
+      facet: 'Cristal Facet',
+      wpap: 'WPAP Pop',
+      popart: 'Warhol Pop-Art',
+      editorial: 'Terracota Editorial',
+      pastel: 'Nórdico Pastel',
+      sunset: 'Atardecer Dorado',
+      graphite: 'Grafito 3D',
     },
     frameGrids: {
       '1x1': '1 Marco',
@@ -277,11 +295,12 @@ export const MESSAGES: Record<Locale, Messages> = {
       white: 'Blanco galería',
       frameless: 'Sin marco',
     },
-    unifyTones: {
-      exterior: 'Tono local',
+    eraseBgFills: {
+      transparent: 'Transparente',
+      night: 'Noche',
+      black: 'Negro',
       white: 'Blanco',
-      paper: 'Papel cálido',
-      dark: 'Grafito',
+      paper: 'Papel',
     },
     samples: {
       aussie: { name: 'Pastor Australiano', tag: 'Tricolor pelo largo' },
@@ -368,8 +387,8 @@ export const MESSAGES: Record<Locale, Messages> = {
         'Tu proyecto actual se ha respaldado en IndexedDB. Desbloquea una edición con pago único para descargar los archivos maestros sin marca de agua.',
       downloadSvg: 'Descargar SVG Vectorial Puro',
       downloadPng300: 'Descargar PNG 300 DPI (Alta Resolución)',
-      downloadPbnPdf: 'Descargar PDF Kit Pintar por Números (3 págs.)',
-      downloadMultiFramePdf: 'Descargar PDF Pack Multimarco (con marcas de corte)',
+      downloadPbnPdf: 'PDF Kit Pintar por Números (3 págs.)',
+      downloadMultiFramePdf: 'PDF Multimarco (marcas de corte)',
       generating: 'Generando archivo…',
       printifyTitle: 'Impresión artística bajo demanda en la Unión Europea',
       printifyDesc:
@@ -397,7 +416,7 @@ export const MESSAGES: Record<Locale, Messages> = {
     footer: {
       tagline: 'Retratos geométricos Low Poly y Pintar por Números · 100 % en navegador',
       privacy: 'Procesamiento local sin almacenamiento de fotos en servidor',
-      copyright: '© 2026 PolyPet Studio',
+      copyright: '© 2026 PopPet Studio',
     },
   },
 
@@ -412,7 +431,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       kicker: 'Local computational geometry · Zero generative AI',
       title: 'Geometric pet portraits crafted with studio precision',
       subtitle:
-        'Paint over the eyes and nose to concentrate fine triangles where expression lives, or turn your portrait into a printable Paint by Numbers kit and multi-frame wall mural.',
+        'Transform portraits across 7 100% local studio engines (Poly, Dots, Waves, Silhouettes, Fluid, Fluted Glass, and Oil), with interactive brushes, multi-frame gallery layouts, and HD/PDF export.',
       uploadBtn: 'Upload your photo',
       trySampleLabel: 'Try with real studio portraits:',
     },
@@ -429,7 +448,12 @@ export const MESSAGES: Record<Locale, Messages> = {
       brushDetailHint: 'Eyes / Detail',
       brushSimplify: 'Simplify',
       brushSimplifyHint: 'Broad backdrop',
-      brushUnifyBg: 'Unify zone',
+      brushSimplifyTip: 'Paint across broad or background areas to group them into larger, calmer geometric facets.',
+      brushEraseBg: 'Erase BG',
+      eraseBgAdd: '+ Erase',
+      eraseBgRestore: '− Restore',
+      eraseBgAutoBtn: 'Auto cutout',
+      eraseBgOpacityLabel: 'Erase opacity',
       brushViewOnly: 'Inspect',
       brushSize: 'Size',
       detailBrushSize: 'Eyes brush diameter',
@@ -448,11 +472,11 @@ export const MESSAGES: Record<Locale, Messages> = {
       bgSectionTitle: 'Selective zone harmonization',
       bgAutoToggle: 'Soft auto backdrop',
       bgToleranceLabel: 'Auto reach',
-      unifyStrengthLabel: 'Unification subtlety',
-      unifyStrengthLow: 'Very subtle',
-      unifyStrengthHigh: 'Uniform',
-      bgFillLabel: 'Selected zone tone',
-      bgHint: 'Paint only the zones you want to calm; each area harmonizes softly to its own local tone.',
+      unifyStrengthLabel: 'Unification strength',
+      unifyStrengthLow: 'Soft',
+      unifyStrengthHigh: '100% Solid',
+      bgFillLabel: 'Backdrop fill',
+      bgHint: 'Paint over the background to erase it cleanly without shifting a single triangle on your pet. Switch to − Restore anytime or tap Auto cutout.',
       holdOriginal: 'Hold original',
       splitCompare: 'Before / After',
       trianglesUnit: 'triangles',
@@ -462,10 +486,13 @@ export const MESSAGES: Record<Locale, Messages> = {
       densityHigh: 'High',
       edgeLabel: 'Edge sensitivity',
       aspectLabel: 'Crop aspect ratio',
-      paletteLabel: 'Color palette',
-      paletteOpacityLabel: 'Paint glaze opacity',
-      paletteOpacityLow: 'Original',
-      paletteOpacityHigh: '100% Paint',
+      paletteLabel: 'Signature color styles',
+      paletteOpacityLabel: 'Palette intensity',
+      paletteOpacityLow: 'Photo',
+      paletteOpacityHigh: '100% Art',
+      facetReliefLabel: '3D facet relief',
+      vibranceLabel: 'Color vibrance',
+      tonalContrastLabel: 'Sculptural contrast',
       meshLabel: 'Fine mesh wireframe',
       pbnColorsLabel: 'Number of colors',
       pbnReferenceToggle: 'View color reference',
@@ -480,7 +507,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       freePreviewBtn: 'Preview PNG',
       storyExportBtn: '9:16 Story Card',
       unlockExportBtn: 'Export HD & Print PDF',
-      storySignature: 'Created with polypetstudio.com',
+      storySignature: 'Created with PopPet',
       savedNotice: 'Saved locally',
       recalculating: 'Computing geometry',
       brushTipBanner: 'Paint directly across eyes and snout to concentrate fine geometric detail.',
@@ -493,12 +520,14 @@ export const MESSAGES: Record<Locale, Messages> = {
       a4: 'ISO A',
     },
     palettes: {
-      natural: 'Natural',
-      editorial: 'Warm Editorial',
-      pastel: 'Soft Pastel',
+      natural: 'Vivid Natural',
+      facet: 'Crystal Facet',
+      wpap: 'WPAP Pop',
       popart: 'Warhol Pop-Art',
-      wpap: 'Rainbow Pop-Art (WPAP)',
-      graphite: 'Graphite Mono',
+      editorial: 'Warm Editorial',
+      pastel: 'Nordic Pastel',
+      sunset: 'Golden Sunset',
+      graphite: '3D Graphite',
     },
     frameGrids: {
       '1x1': '1 Frame',
@@ -514,11 +543,12 @@ export const MESSAGES: Record<Locale, Messages> = {
       white: 'Gallery White',
       frameless: 'Frameless',
     },
-    unifyTones: {
-      exterior: 'Local tone',
+    eraseBgFills: {
+      transparent: 'Transparent',
+      night: 'Night',
+      black: 'Black',
       white: 'White',
-      paper: 'Warm Paper',
-      dark: 'Charcoal',
+      paper: 'Paper',
     },
     samples: {
       aussie: { name: 'Australian Shepherd', tag: 'Tricolor long coat' },
@@ -605,8 +635,8 @@ export const MESSAGES: Record<Locale, Messages> = {
         'Your current project is backed up in IndexedDB. Unlock any one-time edition to download watermark-free master files.',
       downloadSvg: 'Download Pure Vector SVG',
       downloadPng300: 'Download 300 DPI Print PNG',
-      downloadPbnPdf: 'Download Paint by Numbers PDF (3 pages)',
-      downloadMultiFramePdf: 'Download Multi-Frame PDF (with crop marks)',
+      downloadPbnPdf: 'Paint by Numbers PDF (3 pages)',
+      downloadMultiFramePdf: 'Multi-Frame PDF (with crop marks)',
       generating: 'Generating file…',
       printifyTitle: 'On-demand fine art printing in the EU',
       printifyDesc:
@@ -634,7 +664,7 @@ export const MESSAGES: Record<Locale, Messages> = {
     footer: {
       tagline: 'Geometric Low Poly portraits & Paint by Numbers · 100% in-browser',
       privacy: 'Local processing with zero server photo storage',
-      copyright: '© 2026 PolyPet Studio',
+      copyright: '© 2026 PopPet Studio',
     },
   },
 
@@ -649,7 +679,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       kicker: 'Géométrie computationnelle locale · Sans IA générative',
       title: 'Portraits géométriques de votre animal, avec précision d’atelier',
       subtitle:
-        'Passez le pinceau sur les yeux et la truffe pour concentrer les triangles fins là où vit le regard, ou transformez le portrait en kit Peinture par Numéros et mural multicadre.',
+        'Transformez vos portraits avec 7 moteurs de studio 100 % locaux (Poly, Points, Ondes, Silhouettes, Fluide, Verre et Huile), pinceaux interactifs, cadres muraux et export HD/PDF.',
       uploadBtn: 'Importer votre photo',
       trySampleLabel: 'Essayer avec des portraits réels :',
     },
@@ -666,7 +696,12 @@ export const MESSAGES: Record<Locale, Messages> = {
       brushDetailHint: 'Yeux / Détail',
       brushSimplify: 'Simplifier',
       brushSimplifyHint: 'Arrière-plan',
-      brushUnifyBg: 'Unifier zone',
+      brushSimplifyTip: 'Peignez sur le fond ou les zones larges pour les regrouper en grands triangles épurés.',
+      brushEraseBg: 'Effacer fond',
+      eraseBgAdd: '+ Effacer',
+      eraseBgRestore: '− Restaurer',
+      eraseBgAutoBtn: 'Détourage auto',
+      eraseBgOpacityLabel: 'Intensité d’effacement',
       brushViewOnly: 'Observer',
       brushSize: 'Taille',
       detailBrushSize: 'Diamètre pinceau yeux',
@@ -685,11 +720,11 @@ export const MESSAGES: Record<Locale, Messages> = {
       bgSectionTitle: 'Harmonisation sélective par zones',
       bgAutoToggle: 'Détecter le fond auto (doux)',
       bgToleranceLabel: 'Portée automatique',
-      unifyStrengthLabel: 'Subtilité d’unification',
-      unifyStrengthLow: 'Très subtil',
-      unifyStrengthHigh: 'Uniforme',
-      bgFillLabel: 'Teinte de la zone sélectionnée',
-      bgHint: 'Peignez uniquement les zones à adoucir ; chaque zone s’harmonise vers sa propre teinte locale.',
+      unifyStrengthLabel: 'Intensité d’unification',
+      unifyStrengthLow: 'Doux',
+      unifyStrengthHigh: '100% Uni',
+      bgFillLabel: 'Fond après découpe',
+      bgHint: 'Peignez sur l’arrière-plan pour l’effacer sans déplacer un seul triangle de votre animal. Utilisez − Restaurer ou Détourage auto en un geste.',
       holdOriginal: 'Voir l’original',
       splitCompare: 'Avant / Après',
       trianglesUnit: 'triangles',
@@ -699,10 +734,13 @@ export const MESSAGES: Record<Locale, Messages> = {
       densityHigh: 'Élevé',
       edgeLabel: 'Sensibilité des contours',
       aspectLabel: 'Format de recadrage',
-      paletteLabel: 'Palette chromatique',
-      paletteOpacityLabel: 'Glacis de couleur (opacité)',
-      paletteOpacityLow: 'Original',
-      paletteOpacityHigh: '100% Peinture',
+      paletteLabel: 'Styles chromatiques d’auteur',
+      paletteOpacityLabel: 'Intensité de palette',
+      paletteOpacityLow: 'Photo',
+      paletteOpacityHigh: '100% Art',
+      facetReliefLabel: 'Relief 3D des facettes',
+      vibranceLabel: 'Vibrance chromatique',
+      tonalContrastLabel: 'Contraste sculptural',
       meshLabel: 'Fines lignes du maillage',
       pbnColorsLabel: 'Nombre de teintes',
       pbnReferenceToggle: 'Voir modèle couleur',
@@ -717,7 +755,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       freePreviewBtn: 'Aperçu PNG',
       storyExportBtn: 'Carte Stories 9:16',
       unlockExportBtn: 'Exporter HD et PDF impression',
-      storySignature: 'Créé avec polypetstudio.com',
+      storySignature: 'Créé avec PopPet',
       savedNotice: 'Projet sauvegardé',
       recalculating: 'Calcul géométrique',
       brushTipBanner: 'Peignez sur les yeux et la truffe pour multiplier la finesse des triangles.',
@@ -730,12 +768,14 @@ export const MESSAGES: Record<Locale, Messages> = {
       a4: 'Format A',
     },
     palettes: {
-      natural: 'Naturel',
-      editorial: 'Chaleur Éditoriale',
-      pastel: 'Pastel Doux',
-      popart: 'Pop-Art Warhol',
-      wpap: 'Pop-Art Arc-en-Ciel (WPAP)',
-      graphite: 'Monochrome Graphite',
+      natural: 'Naturel Vif',
+      facet: 'Cristal Facet',
+      wpap: 'WPAP Pop',
+      popart: 'Warhol Pop-Art',
+      editorial: 'Terracotta Éditorial',
+      pastel: 'Pastel Nordique',
+      sunset: 'Coucher Doré',
+      graphite: 'Graphite 3D',
     },
     frameGrids: {
       '1x1': '1 Cadre',
@@ -751,11 +791,12 @@ export const MESSAGES: Record<Locale, Messages> = {
       white: 'Blanc galerie',
       frameless: 'Sans cadre',
     },
-    unifyTones: {
-      exterior: 'Ton local',
+    eraseBgFills: {
+      transparent: 'Transparent',
+      night: 'Nuit',
+      black: 'Noir',
       white: 'Blanc',
-      paper: 'Papier chaud',
-      dark: 'Graphite',
+      paper: 'Papier',
     },
     samples: {
       aussie: { name: 'Berger Australien', tag: 'Tricolore poil long' },
@@ -842,8 +883,8 @@ export const MESSAGES: Record<Locale, Messages> = {
         'Votre projet est sauvegardé dans IndexedDB. Débloquez une édition en paiement unique pour télécharger les fichiers maîtres sans filigrane.',
       downloadSvg: 'Télécharger le SVG Vectoriel Pur',
       downloadPng300: 'Télécharger le PNG 300 DPI',
-      downloadPbnPdf: 'Télécharger le PDF Peinture par Numéros (3 pages)',
-      downloadMultiFramePdf: 'Télécharger le PDF Multicadre (traits de coupe)',
+      downloadPbnPdf: 'PDF Peinture par Numéros (3 pages)',
+      downloadMultiFramePdf: 'PDF Multicadre (traits de coupe)',
       generating: 'Génération en cours…',
       printifyTitle: 'Impression d’art à la demande dans l’Union européenne',
       printifyDesc:
@@ -871,7 +912,7 @@ export const MESSAGES: Record<Locale, Messages> = {
     footer: {
       tagline: 'Portraits géométriques Low Poly et Peinture par Numéros · 100 % navigateur',
       privacy: 'Traitement local sans stockage serveur',
-      copyright: '© 2026 PolyPet Studio',
+      copyright: '© 2026 PopPet Studio',
     },
   },
 };

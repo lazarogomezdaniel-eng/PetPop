@@ -1,12 +1,20 @@
 export type StudioMode = 'color' | 'pbn' | 'multiframe';
 
-export type BrushTool = 'detail' | 'simplify' | 'unifyBg' | 'none';
+export type BrushTool = 'detail' | 'simplify' | 'eraseBg' | 'none';
 
 export type BrushPolarity = 'add' | 'subtract';
 
 export type AspectRatioOption = 'original' | '1:1' | '4:5' | '3:4' | 'a4';
 
-export type PaletteId = 'natural' | 'editorial' | 'pastel' | 'popart' | 'wpap' | 'graphite';
+export type PaletteId =
+  | 'natural'
+  | 'facet'
+  | 'wpap'
+  | 'popart'
+  | 'editorial'
+  | 'pastel'
+  | 'sunset'
+  | 'graphite';
 
 export type PbnColorCount = 12 | 16 | 20;
 
@@ -14,7 +22,7 @@ export type FrameGridId = '1x1' | '2x1' | '3x1' | '2x2' | '3x2' | '4x3';
 
 export type FrameFinish = 'oak' | 'black' | 'white' | 'frameless';
 
-export type UnifyBgTone = 'exterior' | 'white' | 'paper' | 'dark';
+export type EraseBgFill = 'transparent' | 'night' | 'black' | 'white' | 'paper';
 
 export type Locale = 'es' | 'en' | 'fr';
 
@@ -47,7 +55,7 @@ export interface TriangleData {
   r: number;
   g: number;
   b: number;
-  isUnifiedBg?: boolean;
+  isErasedBg?: boolean;
   // Paint by Numbers metadata (populated when mode === 'pbn' or requested)
   pbnIndex?: number; // 1..K
   pbnR?: number;
@@ -65,15 +73,15 @@ export interface StudioParams {
   edgeSensitivity: number; // 0 .. 100
   aspectRatio: AspectRatioOption;
   palette: PaletteId;
-  paletteOpacity?: number; // 0 .. 100 (translucent glaze opacity over original tones)
+  paletteOpacity?: number; // 0 .. 100 (perceptual Lab glaze intensity for artistic palettes)
+  facetRelief?: number; // 0 .. 100 (3D crystal/origami facet normal lighting)
+  colorVibrance?: number; // 0 .. 100 (perceptual CIE LCh vibrance, 50 = neutral)
+  tonalContrast?: number; // 0 .. 100 (sculptural CIE L* S-curve contrast, 50 = neutral)
   showMesh: boolean;
   pbnColors: PbnColorCount;
   seed: number;
-  unifyBackground: boolean;
-  unifyStrength: number; // 0 .. 100 (subtle -> full unification inside selected zones)
-  bgTolerance: number; // 10 .. 88
-  unifyBgTone: UnifyBgTone;
-  unifySampleRgb: RGB | null;
+  eraseBgOpacity: number; // 0 .. 100 (non-destructive background erase intensity)
+  eraseBgFill: EraseBgFill;
 }
 
 export interface WorkerRequest {
@@ -82,9 +90,11 @@ export interface WorkerRequest {
   height: number;
   pixels: Uint8ClampedArray;
   brushMap: Float32Array;
-  bgMaskMap: Float32Array;
   brushWidth: number;
   brushHeight: number;
+  eraseMask?: Float32Array;
+  eraseMaskSize?: number;
+  eraseOpacity?: number; // 0 .. 100
   params: StudioParams;
   computePbn: boolean;
   reuseSobel?: boolean;

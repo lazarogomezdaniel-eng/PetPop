@@ -1,6 +1,12 @@
 import { jsPDF } from 'jspdf';
+import { exportBlobNativeOrWeb, isNativeCapacitor } from '../lib/capacitorBridge';
 import { rgbToHex } from './palettes';
-import { renderTrianglesToCanvas } from './renderer';
+import {
+  ERASE_BG_FILL_HEX,
+  hasActiveEraseMask,
+  renderTrianglesToCanvas,
+  type RenderEraseOptions,
+} from './renderer';
 import type {
   FrameGridPreset,
   Locale,
@@ -8,22 +14,52 @@ import type {
   StudioMode,
   TriangleData,
 } from './types';
+import { applyWatermark } from './watermark';
 
 function triggerDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  void exportBlobNativeOrWeb(blob, filename, blob.type || 'application/octet-stream', 'save');
+}
+
+function savePdfDoc(doc: jsPDF, filename: string): void {
+  if (isNativeCapacitor()) {
+    const pdfBlob = doc.output('blob');
+    void exportBlobNativeOrWeb(pdfBlob, filename, 'application/pdf', 'save');
+    return;
+  }
+  doc.save(filename);
 }
 
 /**
  * Generates clean, seamless vector SVG markup with 0.6px matching micro-strokes
  * to prevent hairline anti-aliasing gaps in Illustrator, Inkscape, and browsers.
  */
+function buildSvgLuminanceMaskDataUrl(
+  eraseMask: Float32Array,
+  maskSize: number,
+  eraseOpacity: number
+): string | null {
+  if (typeof document === 'undefined' || maskSize <= 0) return null;
+  const c = document.createElement('canvas');
+  c.width = maskSize;
+  c.height = maskSize;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const imgData = ctx.createImageData(maskSize, maskSize);
+  const data = imgData.data;
+  const op = Math.max(0, Math.min(1, eraseOpacity));
+  for (let i = 0; i < maskSize * maskSize; i++) {
+    const keep = 1 - Math.max(0, Math.min(1, (eraseMask[i] ?? 0) * op));
+    const lum = Math.round(keep * 255);
+    const p = i * 4;
+    data[p] = lum;
+    data[p + 1] = lum;
+    data[p + 2] = lum;
+    data[p + 3] = 255;
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return c.toDataURL('image/png');
+}
+
 export function buildVectorSvg(
   triangles: TriangleData[],
   width: number,
@@ -33,11 +69,29 @@ export function buildVectorSvg(
     showMesh: boolean;
     pbnShowColorRef?: boolean;
     viewBox?: { x: number; y: number; w: number; h: number };
+    eraseOptions?: RenderEraseOptions;
   }
 ): string {
   const vb = options.viewBox ?? { x: 0, y: 0, w: width, h: height };
   const fmt = (n: number) => n.toFixed(2);
   const lines: string[] = [];
+
+  const eo = options.eraseOptions;
+  const eraseMask = eo?.eraseMask;
+  const eraseMaskSize = eo?.eraseMaskSize ?? 0;
+  const eraseOpacity = eo?.eraseOpacity ?? 1;
+  const eraseBgFill = eo?.eraseBgFill ?? 'transparent';
+  const eraseActive = hasActiveEraseMask(eraseMask, eraseOpacity) && eraseMaskSize > 0;
+
+  const isErasedTri = (t: TriangleData): boolean => {
+    if (t.isErasedBg) return true;
+    if (!eraseActive || !eraseMask) return false;
+    const cx = (t.x0 + t.x1 + t.x2) / 3;
+    const cy = (t.y0 + t.y1 + t.y2) / 3;
+    const gx = Math.min(eraseMaskSize - 1, Math.max(0, Math.floor((cx / width) * eraseMaskSize)));
+    const gy = Math.min(eraseMaskSize - 1, Math.max(0, Math.floor((cy / height) * eraseMaskSize)));
+    return eraseMask[gy * eraseMaskSize + gx] * eraseOpacity >= 0.5;
+  };
 
   lines.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${fmt(vb.x)} ${fmt(vb.y)} ${fmt(vb.w)} ${fmt(vb.h)}" width="${Math.round(vb.w)}" height="${Math.round(vb.h)}" shape-rendering="geometricPrecision">`
@@ -48,6 +102,7 @@ export function buildVectorSvg(
     lines.push(`<g fill="#FFFFFF" stroke="#94A3B8" stroke-width="0.75" stroke-linejoin="round">`);
     for (let i = 0; i < triangles.length; i++) {
       const t = triangles[i];
+      if (isErasedTri(t)) continue;
       lines.push(
         `<polygon points="${fmt(t.x0)},${fmt(t.y0)} ${fmt(t.x1)},${fmt(t.y1)} ${fmt(t.x2)},${fmt(t.y2)}"/>`
       );
@@ -59,6 +114,7 @@ export function buildVectorSvg(
     );
     for (let i = 0; i < triangles.length; i++) {
       const t = triangles[i];
+      if (isErasedTri(t)) continue;
       if (!t.pbnIndex || t.incenterX === undefined || t.incenterY === undefined || !t.inradius) continue;
       if (t.inradius < 3.4) continue;
       const label = String(t.pbnIndex);
@@ -69,6 +125,24 @@ export function buildVectorSvg(
     }
     lines.push(`</g>`);
   } else {
+    let maskAttr = '';
+    if (eraseActive && eraseMask) {
+      const maskUrl = buildSvgLuminanceMaskDataUrl(eraseMask, eraseMaskSize, eraseOpacity);
+      if (maskUrl) {
+        lines.push(
+          `<defs><mask id="poppet-erase-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${fmt(width)}" height="${fmt(height)}"><image x="0" y="0" width="${fmt(width)}" height="${fmt(height)}" preserveAspectRatio="none" href="${maskUrl}"/></mask></defs>`
+        );
+        maskAttr = ' mask="url(#poppet-erase-mask)"';
+      }
+      const fillHex = ERASE_BG_FILL_HEX[eraseBgFill];
+      if (fillHex) {
+        lines.push(
+          `<rect x="${fmt(vb.x)}" y="${fmt(vb.y)}" width="${fmt(vb.w)}" height="${fmt(vb.h)}" fill="${fillHex}"/>`
+        );
+      }
+    }
+
+    if (maskAttr) lines.push(`<g${maskAttr}>`);
     lines.push(`<g stroke-width="0.65" stroke-linejoin="round">`);
     for (let i = 0; i < triangles.length; i++) {
       const t = triangles[i];
@@ -94,6 +168,7 @@ export function buildVectorSvg(
       }
       lines.push(`</g>`);
     }
+    if (maskAttr) lines.push(`</g>`);
   }
 
   lines.push(`</svg>`);
@@ -108,7 +183,9 @@ export async function downloadPreviewPng(
   width: number,
   height: number,
   mode: StudioMode,
-  showMesh: boolean
+  showMesh: boolean,
+  eraseOptions?: RenderEraseOptions,
+  includeWatermark = true
 ): Promise<void> {
   const maxSide = 900;
   const scale = Math.min(1, maxSide / Math.max(width, height));
@@ -127,11 +204,15 @@ export async function downloadPreviewPng(
     height,
     mode,
     showMesh,
-    watermarkText: 'PolyPet Studio',
+    ...eraseOptions,
   });
 
+  if (includeWatermark) {
+    applyWatermark(ctx, outW, outH);
+  }
+
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (blob) triggerDownload(blob, `polypet-preview-${mode}.png`);
+  if (blob) triggerDownload(blob, `poppet-preview-${mode}.png`);
 }
 
 /**
@@ -143,7 +224,8 @@ export async function downloadStoryPng(
   height: number,
   mode: StudioMode,
   showMesh: boolean,
-  signatureText: string
+  signatureText: string,
+  eraseOptions?: RenderEraseOptions
 ): Promise<void> {
   const outW = 1080;
   const outH = 1920;
@@ -193,6 +275,7 @@ export async function downloadStoryPng(
       height,
       mode,
       showMesh,
+      ...eraseOptions,
     });
     ctx.drawImage(artCanvas, artX, artY, artW, artH);
   }
@@ -201,14 +284,14 @@ export async function downloadStoryPng(
   ctx.fillStyle = '#18181B';
   ctx.font = '600 32px "Fraunces", Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('PolyPet Studio', outW / 2, outH - 138);
+  ctx.fillText('PopPet Studio', outW / 2, outH - 138);
 
   ctx.fillStyle = '#71717A';
   ctx.font = '500 22px "Plus Jakarta Sans", sans-serif';
   ctx.fillText(signatureText, outW / 2, outH - 94);
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (blob) triggerDownload(blob, `polypet-story-${mode}.png`);
+  if (blob) triggerDownload(blob, `poppet-story-${mode}.png`);
 }
 
 /**
@@ -219,14 +302,16 @@ export function downloadMasterSvg(
   width: number,
   height: number,
   mode: StudioMode,
-  showMesh: boolean
+  showMesh: boolean,
+  eraseOptions?: RenderEraseOptions
 ): void {
   const svg = buildVectorSvg(triangles, width, height, {
     mode,
     showMesh,
+    eraseOptions,
   });
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-  triggerDownload(blob, `polypet-master-${mode}.svg`);
+  triggerDownload(blob, `poppet-master-${mode}.svg`);
 }
 
 /**
@@ -237,7 +322,8 @@ export async function downloadMasterPng300Dpi(
   width: number,
   height: number,
   mode: StudioMode,
-  showMesh: boolean
+  showMesh: boolean,
+  eraseOptions?: RenderEraseOptions
 ): Promise<void> {
   const targetLongSide = 4200; // Crisp 300 DPI for A3 / 30x40cm prints without hitting mobile canvas RAM limits
   const scale = targetLongSide / Math.max(width, height);
@@ -256,10 +342,11 @@ export async function downloadMasterPng300Dpi(
     height,
     mode,
     showMesh,
+    ...eraseOptions,
   });
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (blob) triggerDownload(blob, `polypet-300dpi-${mode}.png`);
+  if (blob) triggerDownload(blob, `poppet-300dpi-${mode}.png`);
 }
 
 const PDF_COPY: Record<
@@ -283,7 +370,7 @@ const PDF_COPY: Record<
   }
 > = {
   es: {
-    pbnTitle: 'PolyPet Studio — Kit Pintar por Números',
+    pbnTitle: 'PopPet Studio — Kit Pintar por Números',
     pbnPage1Sub: 'Página 1 de 3 · Lámina geométrica numerada lista para imprimir (A4)',
     pbnPage2Sub: 'Página 2 de 3 · Referencia de color completa',
     pbnPage3Title: 'Guía Cromática y Paleta Numerada',
@@ -298,14 +385,14 @@ const PDF_COPY: Record<
       '3. Utiliza un pincel plano fino (#2 o #4) para las aristas rectas y un pincel redondo #0 para los triángulos pequeños del rostro.',
       '4. Deja secar 5 minutos cada color antes de pintar el triángulo vecino para mantener las líneas geométricas limpias.',
     ],
-    mfPlanTitle: 'PolyPet Studio — Guía de Montaje Multimarco',
+    mfPlanTitle: 'PopPet Studio — Guía de Montaje Multimarco',
     mfPlanSub: 'Plano de colocación en pared y orden exacto de cada lámina',
     mfRow: 'Fila',
     mfCol: 'Columna',
-    mfTileFooter: 'Recorta por las marcas exteriores de las esquinas · PolyPet Studio',
+    mfTileFooter: 'Recorta por las marcas exteriores de las esquinas · PopPet Studio',
   },
   en: {
-    pbnTitle: 'PolyPet Studio — Paint by Numbers Kit',
+    pbnTitle: 'PopPet Studio — Paint by Numbers Kit',
     pbnPage1Sub: 'Page 1 of 3 · Printable numbered geometric line-art template (A4)',
     pbnPage2Sub: 'Page 2 of 3 · Full-color geometric reference guide',
     pbnPage3Title: 'Color Palette & Mixing Guide',
@@ -320,14 +407,14 @@ const PDF_COPY: Record<
       '3. Use a small flat brush (#2–#4) for crisp polygon edges and a #0 round liner brush for delicate facial facets.',
       '4. Allow each color to dry for 5 minutes before painting neighboring triangles to preserve sharp geometric seams.',
     ],
-    mfPlanTitle: 'PolyPet Studio — Multi-Frame Gallery Blueprint',
+    mfPlanTitle: 'PopPet Studio — Multi-Frame Gallery Blueprint',
     mfPlanSub: 'Wall hanging layout and exact frame order',
     mfRow: 'Row',
     mfCol: 'Column',
-    mfTileFooter: 'Trim along outer corner crop marks · PolyPet Studio',
+    mfTileFooter: 'Trim along outer corner crop marks · PopPet Studio',
   },
   fr: {
-    pbnTitle: 'PolyPet Studio — Kit Peinture par Numéros',
+    pbnTitle: 'PopPet Studio — Kit Peinture par Numéros',
     pbnPage1Sub: 'Page 1 sur 3 · Planche géométrique numérotée prête à imprimer (A4)',
     pbnPage2Sub: 'Page 2 sur 3 · Modèle de référence en couleur',
     pbnPage3Title: 'Guide Chromatique et Palette Numérotée',
@@ -342,11 +429,11 @@ const PDF_COPY: Record<
       '3. Utilisez un pinceau plat fin (n° 2 ou 4) pour les arêtes nettes et un pinceau rond n° 0 pour les yeux et la truffe.',
       '4. Laissez sécher 5 minutes entre deux facettes voisines afin de préserver la netteté des contours géométriques.',
     ],
-    mfPlanTitle: 'PolyPet Studio — Plan de Montage Multicadre',
+    mfPlanTitle: 'PopPet Studio — Plan de Montage Multicadre',
     mfPlanSub: 'Disposition murale et ordre exact de chaque cadre',
     mfRow: 'Ligne',
     mfCol: 'Colonne',
-    mfTileFooter: 'Découpez le long des repères de coupe extérieurs · PolyPet Studio',
+    mfTileFooter: 'Découpez le long des repères de coupe extérieurs · PopPet Studio',
   },
 };
 
@@ -421,6 +508,7 @@ export function downloadPaintByNumbersPdf(
 
   for (let i = 0; i < triangles.length; i++) {
     const t = triangles[i];
+    if (t.isErasedBg) continue;
     const x0 = offsetX + t.x0 * scale;
     const y0 = offsetY + t.y0 * scale;
     const x1 = offsetX + t.x1 * scale;
@@ -436,6 +524,7 @@ export function downloadPaintByNumbersPdf(
   doc.setFont('helvetica', 'normal');
   for (let i = 0; i < triangles.length; i++) {
     const t = triangles[i];
+    if (t.isErasedBg) continue;
     if (!t.pbnIndex || t.incenterX === undefined || t.incenterY === undefined || !t.inradius) continue;
     const inradiusMm = t.inradius * scale;
     if (inradiusMm < 0.85) continue;
@@ -466,6 +555,7 @@ export function downloadPaintByNumbersPdf(
   doc.setLineWidth(0.18);
   for (let i = 0; i < triangles.length; i++) {
     const t = triangles[i];
+    if (t.isErasedBg) continue;
     const r = t.pbnR ?? t.r;
     const g = t.pbnG ?? t.g;
     const b = t.pbnB ?? t.b;
@@ -556,7 +646,7 @@ export function downloadPaintByNumbersPdf(
     cursorY += wrapped.length * 4.8 + 2.5;
   });
 
-  doc.save('polypet-paint-by-numbers-kit.pdf');
+  savePdfDoc(doc, 'poppet-paint-by-numbers-kit.pdf');
 }
 
 /**
@@ -565,14 +655,14 @@ export function downloadPaintByNumbersPdf(
  * Pages 2..N: One high-res cropped page per frame with gutter compensation,
  * outer crop marks, and Row/Column margin indices.
  */
-export function downloadMultiFramePdf(
-  triangles: TriangleData[],
+export function downloadArtworkMultiFramePdf(
+  renderMaster: (masterCanvas: HTMLCanvasElement) => void,
   width: number,
   height: number,
   grid: FrameGridPreset,
   gutterPercent: number,
-  showMesh: boolean,
-  locale: Locale
+  locale: Locale,
+  filenamePrefix = 'poppet'
 ): void {
   const copy = PDF_COPY[locale];
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -584,16 +674,7 @@ export function downloadMultiFramePdf(
   const masterCanvas = document.createElement('canvas');
   masterCanvas.width = masterW;
   masterCanvas.height = masterH;
-  const masterCtx = masterCanvas.getContext('2d');
-  if (!masterCtx) return;
-
-  renderTrianglesToCanvas(masterCtx, masterW, masterH, {
-    triangles,
-    width,
-    height,
-    mode: 'color',
-    showMesh,
-  });
+  renderMaster(masterCanvas);
 
   // Compute physical gutter compensation in master pixel space
   const gutterPx = Math.round(Math.min(masterW, masterH) * (gutterPercent / 100));
@@ -708,5 +789,35 @@ export function downloadMultiFramePdf(
     doc.text(copy.mfTileFooter, tpW / 2, tpH - 7, { align: 'center' });
   });
 
-  doc.save(`polypet-multiframe-${grid.id}.pdf`);
+  savePdfDoc(doc, `${filenamePrefix}-multiframe-${grid.id}.pdf`);
+}
+
+export function downloadMultiFramePdf(
+  triangles: TriangleData[],
+  width: number,
+  height: number,
+  grid: FrameGridPreset,
+  gutterPercent: number,
+  showMesh: boolean,
+  locale: Locale
+): void {
+  downloadArtworkMultiFramePdf(
+    (masterCanvas) => {
+      const masterCtx = masterCanvas.getContext('2d');
+      if (!masterCtx) return;
+      renderTrianglesToCanvas(masterCtx, masterCanvas.width, masterCanvas.height, {
+        triangles,
+        width,
+        height,
+        mode: 'color',
+        showMesh,
+      });
+    },
+    width,
+    height,
+    grid,
+    gutterPercent,
+    locale,
+    'poppet'
+  );
 }

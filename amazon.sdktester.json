@@ -1,0 +1,20 @@
+{
+  "poppet_pro": {
+    "itemType": "ENTITLEMENT",
+    "price": 2.99,
+    "currencyCode": "EUR",
+    "title": "PopPet Pro",
+    "description": "Desbloquea los 11 estilos artísticos (Low Poly, Óleo, Tinta, Rasgado, Matriz, etc.), exportación PNG Ultra HD y SVG sin marca de agua y Multimarco.",
+    "smallIconUrl": "https://localhost/icon-192.png",
+    "languageTitleMap": {
+      "es": "PopPet Pro",
+      "en": "PopPet Pro",
+      "fr": "PopPet Pro"
+    },
+    "languageDescriptionMap": {
+      "es": "Desbloquea los 11 estilos artísticos (Low Poly, Óleo, Tinta, Rasgado, Matriz, etc.), exportación PNG Ultra HD y SVG sin marca de agua y Multimarco.",
+      "en": "Unlock all 11 art styles (Low Poly, Oil Paint, Ink, Displace Tear, Matrix, and more), watermark-free Ultra HD PNG & SVG exports, and Multi-Frame.",
+      "fr": "Débloquez les 11 styles artistiques (Low Poly, Huile, Encre, Déchirure, Matrice, etc.), les exports PNG Ultra HD et SVG sans filigrane et le Multicadre."
+    }
+  }
+}

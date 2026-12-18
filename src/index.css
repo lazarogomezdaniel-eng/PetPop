@@ -1,80 +1,158 @@
 @import "tailwindcss";
 
-@theme {
-  --font-display: "Fraunces", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+:root {
+  --bg-dark: #0b0d13;
+  --bg-stage: #07080c;
+  --bg-panel: #141822;
+  --bg-card: #1b2030;
+  --border: #2b334b;
+  --accent: #5fa4f9;
+  --gold: #f59f33;
+  --green: #1fd88a;
+  --danger: #e05252;
+  --text: #f0f2f8;
+  --text-dim: #9aa2b8;
 }
 
-@layer base {
-  html {
-    font-family: var(--font-sans);
-    scroll-behavior: smooth;
-  }
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
 
-  h1,
-  h2,
-  .font-editorial {
-    font-family: var(--font-display);
+html,
+body,
+#root {
+  height: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-dark);
+  color: var(--text);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Dynamic unclipped canvas stage height across Phones, Portrait Tablets, Landscape Tablets & Desktop */
+.studio-dock-normal {
+  --stage-canvas-max-h: calc(100dvh - 39dvh - 126px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+.studio-dock-brush {
+  --stage-canvas-max-h: calc(100dvh - 36dvh - 126px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+.studio-dock-expanded {
+  --stage-canvas-max-h: calc(100dvh - 58dvh - 122px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .studio-dock-normal {
+    --stage-canvas-max-h: calc(100dvh - 36dvh - 134px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+  .studio-dock-brush {
+    --stage-canvas-max-h: calc(100dvh - 33dvh - 134px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
 }
 
-/* Custom subtle range slider styling */
-input[type="range"].studio-slider {
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .studio-dock-normal,
+  .studio-dock-brush,
+  .studio-dock-expanded {
+    --stage-canvas-max-h: calc(100dvh - 142px);
+  }
+}
+
+@media (min-width: 1280px) {
+  .studio-dock-normal,
+  .studio-dock-brush,
+  .studio-dock-expanded {
+    --stage-canvas-max-h: calc(100dvh - 104px);
+  }
+}
+
+.studio-canvas-fit {
+  max-height: max(145px, var(--stage-canvas-max-h, 46dvh));
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+input[type='range'].loly-slider {
   -webkit-appearance: none;
   appearance: none;
-  background: transparent;
+  width: 100%;
+  height: 6px;
+  margin: 4px 0;
+  background: #2b334d;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+input[type='range'].loly-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #5fa4f9;
+  border: 2px solid #0b0d13;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
   cursor: pointer;
 }
 
-input[type="range"].studio-slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 9999px;
-  background: #e4e2dc;
+input[type='range'].loly-slider-gold::-webkit-slider-thumb {
+  background: #f59f33;
 }
 
-input[type="range"].studio-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 9999px;
-  background: #c2410c;
-  border: 2px solid #ffffff;
-  box-shadow: 0 1px 3px rgba(24, 24, 27, 0.25);
-  margin-top: -6px;
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+input[type='range'].loly-slider-green::-webkit-slider-thumb {
+  background: #1fd88a;
 }
 
-input[type="range"].studio-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
-}
-
-input[type="range"].studio-slider:focus-visible {
-  outline: none;
-}
-
-input[type="range"].studio-slider:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.28);
-}
-
-input[type="range"].studio-slider::-moz-range-track {
-  height: 4px;
-  border-radius: 9999px;
-  background: #e4e2dc;
-}
-
-input[type="range"].studio-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 9999px;
-  background: #c2410c;
-  border: 2px solid #ffffff;
-  box-shadow: 0 1px 3px rgba(24, 24, 27, 0.25);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+/* Touch ergonomics for phones and tablets (44px-friendly thumb & smooth drag) */
+@media (pointer: coarse) {
+  input[type='range'].loly-slider {
+    height: 7px;
+    margin: 6px 0;
   }
+
+  input[type='range'].loly-slider::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+#studioDock ::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+#studioDock ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#studioDock ::-webkit-scrollbar-thumb {
+  background: #2b334b;
+  border-radius: 999px;
 }
